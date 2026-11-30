@@ -1,6 +1,10 @@
 using '../bicep/containers.bicep'
 
-param avenirAccessToken = readEnvironmentVariable('AVENIR_ACCESS_TOKEN')
+param dbPassword = readEnvironmentVariable('AVENIR_NM_DB_PASSWORD')
+param issueReportUrl = readEnvironmentVariable('AVENIR_NM_ISSUE_REPORT_URL')
+param authClientId = readEnvironmentVariable('AVENIR_NM_OAUTH2_CLIENT_ID')
+param authClientSecret = readEnvironmentVariable('AVENIR_NM_OAUTH2_CLIENT_SECRET')
+
 var deploy_environment = readEnvironmentVariable('HINT_ENV', 'staging')
 var env = loadJsonContent('../config/environments.json')[deploy_environment]
 
@@ -31,6 +35,9 @@ param hintrWorkerImage = 'ghcr.io/hivtools/hintr-worker:${env.hintrImageTag}'
 
 param hintWebAppName = '${prefix}-naomi'
 param applicationUrl = env.applicationUrl
+param adrUrl = env.adrUrl
+param authClientAudience = env.authClientAudience
+param authClientAdrServerUrl = env.authClientAdrServerUrl
 param hintrName = '${prefix}-hintr'
 param hintrCpu = env.hintrCpu
 param hintrMemory = env.hintrMemory

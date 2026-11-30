@@ -259,8 +259,8 @@ module workerJobModule 'app/worker_job.bicep' = {
 // ------------------
 
 @secure()
-@description('Avenir access token used to pull env vars from the auth server')
-param avenirAccessToken string
+@description('Password for the hint database user')
+param dbPassword string
 
 @description('hint docker image to use')
 param hintImage string
@@ -283,6 +283,27 @@ param hintAppServicePlanName string
 
 @description('Name for the existing vnet')
 param vnetName string
+
+@secure()
+@description('URL for issue reports')
+param issueReportUrl string
+
+@secure()
+@description('Auth0 client id')
+param authClientId string
+
+@secure()
+@description('Auth0 client secret')
+param authClientSecret string
+
+@description('ADR base URL')
+param adrUrl string
+
+@description('OAuth2 audience for ADR access tokens')
+param authClientAudience string
+
+@description('ADR server URL used for OAuth2')
+param authClientAdrServerUrl string
 
 resource appServicePlan 'Microsoft.Web/serverfarms@2024-04-01' existing = {
   name: hintAppServicePlanName
@@ -310,8 +331,8 @@ resource hintWebApp 'Microsoft.Web/sites@2024-04-01' = {
     siteConfig: {
       appSettings: [
         {
-          name: 'AVENIR_ACCESS_TOKEN'
-          value: avenirAccessToken
+          name: 'AVENIR_NM_DB_PASSWORD'
+          value: dbPassword
         }
         {
           name: 'APPLICATION_URL'
@@ -332,6 +353,30 @@ resource hintWebApp 'Microsoft.Web/sites@2024-04-01' = {
         {
           name: 'WEBSITES_PORT'
           value: '8080'
+        }
+        {
+          name: 'AVENIR_NM_ISSUE_REPORT_URL'
+          value: issueReportUrl
+        }
+        {
+          name: 'AVENIR_NM_OAUTH2_CLIENT_ID'
+          value: authClientId
+        }
+        {
+          name: 'AVENIR_NM_OAUTH2_CLIENT_SECRET'
+          value: authClientSecret
+        }
+        {
+          name: 'ADR_URL'
+          value: adrUrl
+        }
+        {
+          name: 'OAUTH2_CLIENT_AUDIENCE'
+          value: authClientAudience
+        }
+        {
+          name: 'OAUTH2_CLIENT_ADR_SERVER_URL'
+          value: authClientAdrServerUrl
         }
       ]
       linuxFxVersion: 'DOCKER|${hintImage}'

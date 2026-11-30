@@ -9,6 +9,7 @@ Run with no arguments to be walked through the options, or pass them directly:
 """
 
 import argparse
+import os
 import subprocess
 import sys
 
@@ -53,7 +54,16 @@ def parse_args(argv):
 
 def run(config, args):
     if args.command == "deploy":
-        fetch_and_set_secret_env("AVENIR_NM_DB_PASSWORD")
+        OAUTH_SECRETS = ("AVENIR_NM_OAUTH2_CLIENT_ID", "AVENIR_NM_OAUTH2_CLIENT_SECRET")
+        suffix = config["authSecretSuffix"]
+        fetch_and_set_secret_env(
+            "AVENIR_NM_DB_PASSWORD",
+            "AVENIR_NM_ISSUE_REPORT_URL",
+            *(name + suffix for name in OAUTH_SECRETS),
+        )
+        # Expose the environment-specific values under the names the bicepparam reads
+        for name in OAUTH_SECRETS:
+            os.environ[name] = os.environ[name + suffix]
         azure_login()
         for stack in stacks_for_target(args.target, config):
             deploy_stack(stack, config, args.debug)

@@ -20,10 +20,12 @@ Environments are defined in [config/environments.json](config/environments.json)
 | `production` | `nm`   | `nmHint-RG`    | https://naomi.unaids.org            |
 | `staging`    | `nms`  | `nmsHint-RG`   | https://nms-naomi.azurewebsites.net |
 
-Each environment sets its region, its storage account names, its compute sizes and the docker image tags to deploy:
+Each environment sets its region, its storage account names, its compute sizes, the docker image tags to deploy and its ADR/auth settings:
 
 * `hintImageTag`: the tag for `ghcr.io/hivtools/hint` **and** `ghcr.io/hivtools/hint-db-migrate`
 * `hintrImageTag`: the tag for `ghcr.io/hivtools/hintr` and `ghcr.io/hivtools/hintr-worker`
+* `adrUrl`, `authClientAudience`, `authClientAdrServerUrl`: the ADR instance the web app talks to (production uses adr.unaids.org, staging uses dev.adr.fjelltopp.org)
+* `authSecretSuffix`: added to the OAuth2 secret names fetched from the Avenir auth server (e.g. `_STAGING` fetches `AVENIR_NM_OAUTH2_CLIENT_ID_STAGING`)
 
 Worker sizes and the countries routed to each queue are set in [config/workers.json](config/workers.json).
 

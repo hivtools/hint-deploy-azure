@@ -17,7 +17,12 @@
         "adrUrl": "https://adr.unaids.org/",
         "authClientAudience": "https://adr.unaids.org",
         "authClientAdrServerUrl": "https://adr.unaids.org/",
-        "authSecretSuffix": ""
+        "env": {
+            "dbPassword": "AVENIR_NM_DB_PASSWORD",
+            "issueReportUrl": "AVENIR_NM_ISSUE_REPORT_URL",
+            "authClientId": "AVENIR_NM_OAUTH2_CLIENT_ID",
+            "authClientSecret": "AVENIR_NM_OAUTH2_CLIENT_SECRET"
+        }
     },
     "staging": {
         "prefix": "nms",
@@ -37,6 +42,11 @@
         "adrUrl": "https://dev.adr.fjelltopp.org/",
         "authClientAudience": "https://dev.adr.fjelltopp.org",
         "authClientAdrServerUrl": "https://dev.adr.fjelltopp.org/",
-        "authSecretSuffix": "_STAGING"
+        "env": {
+            "dbPassword": "AVENIR_NM_DB_PASSWORD",
+            "issueReportUrl": "AVENIR_NM_ISSUE_REPORT_URL",
+            "authClientId": "AVENIR_NM_OAUTH2_CLIENT_ID_STAGING",
+            "authClientSecret": "AVENIR_NM_OAUTH2_CLIENT_SECRET_STAGING"
+        }
     }
 }

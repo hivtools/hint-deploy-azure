@@ -53,7 +53,8 @@ def parse_args(argv):
 
 def run(config, args):
     if args.command == "deploy":
-        fetch_and_set_secret_env("AVENIR_NM_DB_PASSWORD")
+        secret_keys_to_fetch = config["env"].values()
+        fetch_and_set_secret_env(*secret_keys_to_fetch)
         azure_login()
         for stack in stacks_for_target(args.target, config):
             deploy_stack(stack, config, args.debug)

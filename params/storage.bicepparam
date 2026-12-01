@@ -1,16 +1,16 @@
 using '../bicep/storage.bicep'
 
 var deploy_environment = readEnvironmentVariable('HINT_ENV', 'staging')
-var env = loadJsonContent('../config/environments.json')[deploy_environment]
-param prefix = env.prefix
+var config = loadJsonContent('../config/environments.json')[deploy_environment]
+param prefix = config.prefix
 
-param location = env.location
+param location = config.location
 param vnetName = '${prefix}-hint-nw'
 
-param storageAccountName = env.storageAccountName
-param fileShareAccessTier = env.fileShareAccessTier
+param storageAccountName = config.storageAccountName
+param fileShareAccessTier = config.fileShareAccessTier
 
-param adminDbPassword = readEnvironmentVariable('AVENIR_NM_DB_PASSWORD')
+param adminDbPassword = readEnvironmentVariable(config.env.dbPassword)
 param databaseName = 'hint'
 
 param fileShares = {
@@ -30,7 +30,7 @@ param fileShares = {
 
 param redisName = '${prefix}-hintr-queue'
 param redisDbName = 'default'
-param redisPrivateDnsZoneName = 'privatelink.${env.location}.redis.azure.net'
+param redisPrivateDnsZoneName = 'privatelink.${config.location}.redis.azure.net'
 
-param faBlobStorageAccountName = env.faBlobStorageAccountName
+param faBlobStorageAccountName = config.faBlobStorageAccountName
 param faStorageContainerName = 'active-jobs'

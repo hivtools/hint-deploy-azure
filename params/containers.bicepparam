@@ -1,14 +1,18 @@
 using '../bicep/containers.bicep'
 
-param avenirAccessToken = readEnvironmentVariable('AVENIR_ACCESS_TOKEN')
 var deploy_environment = readEnvironmentVariable('HINT_ENV', 'staging')
-var env = loadJsonContent('../config/environments.json')[deploy_environment]
+var config = loadJsonContent('../config/environments.json')[deploy_environment]
 
-param prefix = env.prefix
+param dbPassword = readEnvironmentVariable(config.env.dbPassword)
+param issueReportUrl = readEnvironmentVariable(config.env.issueReportUrl)
+param authClientId = readEnvironmentVariable(config.env.authClientId)
+param authClientSecret = readEnvironmentVariable(config.env.authClientSecret)
+
+param prefix = config.prefix
 param vnetName = '${prefix}-hint-nw'
-param hintResourceGroup = env.resourceGroup
+param hintResourceGroup = config.resourceGroup
 
-param storageAccountName = env.storageAccountName
+param storageAccountName = config.storageAccountName
 param logAnalyticsWorkspaceName = 'naomiLogs'
 param logsResourceGroup = 'nmHint-logs-RG'
 param containerAppsEnvironmentName = '${prefix}-hint-env'
@@ -18,20 +22,23 @@ param databaseName = 'hint'
 param postgresServerName = '${prefix}-hint-db'
 param redisName = '${prefix}-hintr-queue'
 param redisDbName = 'default'
-param redisPrivateDnsZoneName = 'privatelink.${env.location}.redis.azure.net'
+param redisPrivateDnsZoneName = 'privatelink.${config.location}.redis.azure.net'
 
-param faBlobStorageAccountName = env.faBlobStorageAccountName
+param faBlobStorageAccountName = config.faBlobStorageAccountName
 param faStorageContainerName = 'active-jobs'
 param activeJobsFunctionAppName = '${prefix}-active-jobs'
 
-param hintImage = 'ghcr.io/hivtools/hint:${env.hintImageTag}'
-param dbMigrateImage = 'ghcr.io/hivtools/hint-db-migrate:${env.hintImageTag}'
-param hintrImage = 'ghcr.io/hivtools/hintr:${env.hintrImageTag}'
-param hintrWorkerImage = 'ghcr.io/hivtools/hintr-worker:${env.hintrImageTag}'
+param hintImage = 'ghcr.io/hivtools/hint:${config.hintImageTag}'
+param dbMigrateImage = 'ghcr.io/hivtools/hint-db-migrate:${config.hintImageTag}'
+param hintrImage = 'ghcr.io/hivtools/hintr:${config.hintrImageTag}'
+param hintrWorkerImage = 'ghcr.io/hivtools/hintr-worker:${config.hintrImageTag}'
 
 param hintWebAppName = '${prefix}-naomi'
-param applicationUrl = env.applicationUrl
+param applicationUrl = config.applicationUrl
+param adrUrl = config.adrUrl
+param authClientAudience = config.authClientAudience
+param authClientAdrServerUrl = config.authClientAdrServerUrl
 param hintrName = '${prefix}-hintr'
-param hintrCpu = env.hintrCpu
-param hintrMemory = env.hintrMemory
+param hintrCpu = config.hintrCpu
+param hintrMemory = config.hintrMemory
 

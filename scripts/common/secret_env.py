@@ -44,5 +44,12 @@ def fetch_and_set_secret_env(*keys):
     if missing:
         raise DeployError(f"Required keys not found in the response: {', '.join(missing)}")
 
+    overridden = [key for key in values if key in os.environ]
+    if overridden:
+        print(
+            "Warning: the following environment variables are already set and will be "
+            f"overridden with values from the Avenir Auth server: {', '.join(overridden)}"
+        )
+
     os.environ.update(values)
     print("Environment read from Avenir Auth server")

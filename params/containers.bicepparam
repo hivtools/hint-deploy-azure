@@ -38,6 +38,7 @@ param applicationUrl = config.applicationUrl
 param adrUrl = config.adrUrl
 param authClientAudience = config.authClientAudience
 param authClientAdrServerUrl = config.authClientAdrServerUrl
+param authClientUrl = config.authClientUrl
 param hintrName = '${prefix}-hintr'
 param hintrCpu = config.hintrCpu
 param hintrMemory = config.hintrMemory

@@ -305,6 +305,9 @@ param authClientAudience string
 @description('ADR server URL used for OAuth2')
 param authClientAdrServerUrl string
 
+@description('OAuth2 (Auth0) domain used for login')
+param authClientUrl string
+
 resource appServicePlan 'Microsoft.Web/serverfarms@2024-04-01' existing = {
   name: hintAppServicePlanName
 }
@@ -377,6 +380,10 @@ resource hintWebApp 'Microsoft.Web/sites@2024-04-01' = {
         {
           name: 'OAUTH2_CLIENT_ADR_SERVER_URL'
           value: authClientAdrServerUrl
+        }
+        {
+          name: 'OAUTH2_CLIENT_URL'
+          value: authClientUrl
         }
       ]
       linuxFxVersion: 'DOCKER|${hintImage}'

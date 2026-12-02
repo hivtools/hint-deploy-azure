@@ -17,6 +17,7 @@
         "adrUrl": "https://adr.unaids.org/",
         "authClientAudience": "https://adr.unaids.org",
         "authClientAdrServerUrl": "https://adr.unaids.org/",
+        "authClientUrl": "auth-hivtools.unaids.org",
         "env": {
             "dbPassword": "AVENIR_NM_DB_PASSWORD",
             "issueReportUrl": "AVENIR_NM_ISSUE_REPORT_URL",
@@ -42,6 +43,7 @@
         "adrUrl": "https://dev.adr.fjelltopp.org/",
         "authClientAudience": "https://dev.adr.fjelltopp.org",
         "authClientAdrServerUrl": "https://dev.adr.fjelltopp.org/",
+        "authClientUrl": "dev-udfgla0l.eu.auth0.com",
         "env": {
             "dbPassword": "AVENIR_NM_DB_PASSWORD",
             "issueReportUrl": "AVENIR_NM_ISSUE_REPORT_URL",

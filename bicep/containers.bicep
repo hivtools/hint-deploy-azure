@@ -59,19 +59,19 @@ var redisInfo object = {
 // Migrate DB
 // ------------------
 
-@description('Tag of the DB migrate docker image to use')
+@description('DB migrate docker image to use')
 param dbMigrateImage string
 
-
-module migradeDbModule 'app/migrate_db.bicep' = {
+module migrateDbModule 'app/migrate_db.bicep' = {
   name: 'migrateDb'
   params: {
     prefix: prefix
     location: location
-    vnetName: vnetName
+    containerAppsEnvironmentName: containerAppsEnvironmentName
     dbMigrateImage: dbMigrateImage
     databaseName: databaseName
     postgresServerName: postgresServerName
+    dbPassword: dbPassword
   }
 }
 

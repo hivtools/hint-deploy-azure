@@ -51,6 +51,7 @@ Contains migration plan from on-prem onto the cloud. There are a few bits of dat
       --source ./db_dump.sql
    ```
 1. Run a container to restore the dump into postgres
+   (The `*-hint-db-migrate-subnet` used here has since been removed. To repeat this, run the restore as a Container Apps job in the environment instead, as the DB migration does.)
    ```
    az container create \
      --name pg-restore \

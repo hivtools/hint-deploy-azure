@@ -9,7 +9,7 @@ Deployment configuration for Naomi (hint) on Azure. Infrastructure is defined in
 * `docker`. Only `update-hintr` needs it, to look up image digests.
 * An Avenir access token. Set it as `AVENIR_ACCESS_TOKEN`, or the CLI will ask for it. The CLI uses it to fetch secrets, such as the DB password, from the Avenir auth server.
 
-If you aren't logged in to Azure, the CLI runs `az login` for you.
+If you aren't logged in to Azure, the CLI runs `az login` for you. It then switches the `az` CLI to the environment's subscription (`subscriptionId` in [config/environments.json](config/environments.json)) if it isn't already the current one, so there's no need to pick a subscription yourself first.
 
 ## Environments & Configuration
 
@@ -71,6 +71,18 @@ Or pass the options directly:
 
 Every stack except resource groups is deployed as an Azure deployment stack with `denyDelete`, so resources can't be deleted by hand while the stack manages them. `--debug` passes `--verbose --debug` through to `az`.
 
+### DB migrations
+
+The hint database schema is migrated by `ghcr.io/hivtools/hint-db-migrate` (flyway, built from [hint-db](https://github.com/hivtools/hint-db)), which runs as the manual Container Apps job `<prefix>-db-migrate-job`. After the `containers` stack deploys, the CLI starts the job and waits for it. If the migration fails the command fails and prints the job's logs. Flyway only applies migrations that haven't run yet, so running it on every deploy is safe.
+
+To run it again by hand, or look at past runs:
+
+```
+az containerapp job start -g nmsHint-RG -n nms-db-migrate-job
+az containerapp job execution list -g nmsHint-RG -n nms-db-migrate-job -o table
+az containerapp job logs show -g nmsHint-RG -n nms-db-migrate-job --container hint-db-migrate --format text
+```
+
 ### Updating a deployment
 
 Pick the step that matches what changed.
@@ -116,19 +128,7 @@ The web app restarts with the new image. To pick up a later push to the same bra
 ```
 
 > [!WARNING]
-> `hintImageTag` is also used as the tag for `ghcr.io/hivtools/hint-db-migrate`, which is built from the separate [hint-db](https://github.com/hivtools/hint-db) repo. If hint-db has no branch with the same name, the image doesn't exist and the DB migration container group fails, which fails the deployment. Use the quick option above unless the branch also needs DB migrations. If it does, push a branch with the same name to hint-db so its image is built.
-
-### User CLI
-
-Runs the hint user CLI in a container instance connected to the environment's database. Use it to create users, check that a user exists, or remove users.
-
-```
-./main.py --env production user-cli add-user test.user@example.com password
-./main.py --env production user-cli user-exists test.user@example.com
-./main.py --env production user-cli remove-user test.user@example.com
-```
-
-Interactive mode (`./main.py`) asks for the password without echoing it, so it stays out of your shell history.
+> `hintImageTag` is also used as the tag for `ghcr.io/hivtools/hint-db-migrate`, which is built from the separate [hint-db](https://github.com/hivtools/hint-db) repo. If hint-db has no branch with the same name, the image doesn't exist and the DB migration job fails, which fails the deployment. Use the quick option above unless the branch also needs DB migrations. If it does, push a branch with the same name to hint-db so its image is built.
 
 ## Debugging
 

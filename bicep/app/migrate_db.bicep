@@ -1,26 +1,24 @@
+// Runs flyway migrations against the hint database. A manual job: the CLI
+// starts it and waits for it to finish, see scripts/common/jobs.py
+
 @description('The prefix to use for all resource names')
 param prefix string
 
 @description('The location where the resources will be created.')
 param location string = resourceGroup().location
 
-@description('Name for the existing vnet')
-param vnetName string
+@description('Name of existing container apps environment')
+param containerAppsEnvironmentName string
 
-resource vnet 'Microsoft.Network/virtualNetworks@2024-01-01' existing = {
-  name: vnetName
+resource containerAppsEnvironment 'Microsoft.App/managedEnvironments@2024-03-01' existing = {
+  name: containerAppsEnvironmentName
 }
 
-resource dbMigrateSubnet 'Microsoft.Network/virtualNetworks/subnets@2023-11-01' existing = {
-  name: '${prefix}-hint-db-migrate-subnet'
-  parent: vnet
-}
-
-@description('Tag of the DB migrate docker image to use')
+@description('DB migrate docker image to use')
 param dbMigrateImage string
 
-@description('Tag of the DB migrate docker image to use')
-param dbMigrateName string = '${prefix}-db-migrate'
+@description('Name of the DB migrate job')
+param dbMigrateJobName string = '${prefix}-db-migrate-job'
 
 @description('PostgreSQL server name')
 param postgresServerName string
@@ -28,39 +26,58 @@ param postgresServerName string
 @description('PostgreSQL database name')
 param databaseName string
 
-@description('PostgreSQL database hostname')
+@secure()
+@description('Password for the hint database user')
+param dbPassword string
+
 var databaseHostname = '${postgresServerName}.postgres.database.azure.com'
 
-resource hintDbMigration 'Microsoft.ContainerInstance/containerGroups@2023-05-01' = {
-  name: dbMigrateName
+resource hintDbMigration 'Microsoft.App/jobs@2025-02-02-preview' = {
+  name: dbMigrateJobName
   location: location
   properties: {
-    containers: [
-      {
-        name: 'hint-db-migrate'
-        properties: {
+    environmentId: containerAppsEnvironment.id
+    workloadProfileName: 'Consumption'
+    configuration: {
+      triggerType: 'Manual'
+      manualTriggerConfig: {
+        parallelism: 1
+        replicaCompletionCount: 1
+      }
+      replicaTimeout: 1800
+      replicaRetryLimit: 0
+      secrets: [
+        {
+          name: 'db-password'
+          value: dbPassword
+        }
+      ]
+    }
+    template: {
+      containers: [
+        {
+          name: 'hint-db-migrate'
           image: dbMigrateImage
-          command: [
-            'flyway'
-            'migrate'
-            '-url=jdbc:postgresql://${databaseHostname}/${databaseName}'
+          // The image's entrypoint is `flyway migrate`. Its flyway.conf sets
+          // the user, these override its URL and password
+          env: [
+            {
+              name: 'FLYWAY_URL'
+              value: 'jdbc:postgresql://${databaseHostname}/${databaseName}'
+            }
+            {
+              name: 'FLYWAY_PASSWORD'
+              secretRef: 'db-password'
+            }
           ]
           resources: {
-            requests: {
-              cpu: json('0.5')
-              memoryInGB: json('1.0')
-            }
+            cpu: json('0.5')
+            memory: '1Gi'
           }
         }
-      }
-    ]
-    subnetIds: [
-      {
-        id: dbMigrateSubnet.id
-        name: '${prefix}-hint-db-migrate-subnet'
-      }
-    ]
-    osType: 'Linux'
-    restartPolicy: 'Never'
+      ]
+    }
   }
 }
+
+output jobName string = hintDbMigration.name

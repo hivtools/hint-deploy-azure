@@ -5,7 +5,6 @@ Run with no arguments to be walked through the options, or pass them directly:
     python main.py --env production deploy all
     python main.py --env staging deploy containers
     python main.py --env production update-hintr
-    python main.py --env production user-cli add-user test.user@example.com password
 """
 
 import argparse
@@ -14,7 +13,6 @@ import sys
 
 from .commands.deploy import TARGETS, deploy_stack, stacks_for_target
 from .commands.update_hintr import update_hintr
-from .commands.user_cli import user_cli
 from .common.az import DeployError
 from .common.azure_login import azure_login
 from .common.environment import set_env
@@ -42,12 +40,6 @@ def parse_args(argv):
         help="Update hintr and workers to the latest image for their tag",
     )
 
-    cli = commands.add_parser(
-        "user-cli",
-        help="Run the hint user CLI, e.g. user-cli add-user <email> <password>",
-    )
-    cli.add_argument("cli_args", nargs=argparse.REMAINDER)
-
     return parser.parse_args(argv)
 
 
@@ -55,21 +47,13 @@ def run(config, args):
     if args.command == "deploy":
         secret_keys_to_fetch = config["env"].values()
         fetch_and_set_secret_env(*secret_keys_to_fetch)
-        azure_login()
+        azure_login(config)
         for stack in stacks_for_target(args.target, config):
             deploy_stack(stack, config, args.debug)
     elif args.command == "update-hintr":
         fetch_and_set_secret_env("AVENIR_NM_DB_PASSWORD")
-        azure_login()
+        azure_login(config)
         update_hintr(config)
-    elif args.command == "user-cli":
-        fetch_and_set_secret_env(
-            "AVENIR_NM_DB_PASSWORD",
-            "AVENIR_NM_EMAIL_PASSWORD",
-            "AVENIR_NM_ISSUE_REPORT_URL",
-        )
-        azure_login()
-        user_cli(config, args.cli_args)
 
 
 def main(argv=None):

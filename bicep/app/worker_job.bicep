@@ -17,8 +17,11 @@ param redisConnectionString string
 @description('URL for the Azure function app to get number of active jobs')
 param activeJobsFAUrl string
 
-@description('Worker image name with registry and tag')
+@description('Worker image, pinned to a digest')
 param hintrWorkerImage string
+
+@description('Tags recording where the image came from')
+param imageTags object
 
 @description('Worker configuration string')
 param workerConfigString string
@@ -64,6 +67,7 @@ output workersOut object[] = workers
 resource hintrWorkerJobs 'Microsoft.App/jobs@2025-02-02-preview' = [for worker in workers: {
   name: '${prefix}-hintr-${worker.name}-job'
   location: location
+  tags: imageTags
   properties: {
     environmentId: containerAppsEnvironment.id
     template: {

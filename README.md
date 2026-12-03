@@ -6,7 +6,6 @@ Deployment configuration for Naomi (hint) on Azure. Infrastructure is defined in
 
 * Python 3 (the CLI uses only the standard library)
 * [Azure CLI](https://learn.microsoft.com/en-us/cli/azure/install-azure-cli) (`az`), with bicep (`az bicep install`)
-* `docker`. Only `update-hintr` needs it, to look up image digests.
 * An Avenir access token. Set it as `AVENIR_ACCESS_TOKEN`, or the CLI will ask for it. The CLI uses it to fetch secrets, such as the DB password, from the Avenir auth server.
 
 If you aren't logged in to Azure, the CLI runs `az login` for you. It then switches the `az` CLI to the environment's subscription (`subscriptionId` in [config/environments.json](config/environments.json)) if it isn't already the current one, so there's no need to pick a subscription yourself first.
@@ -22,8 +21,11 @@ Environments are defined in [config/environments.json](config/environments.json)
 
 Each environment sets its region, its storage account names, its compute sizes, the docker image tags to deploy and its ADR/auth settings:
 
-* `hintImageTag`: the tag for `ghcr.io/hivtools/hint` **and** `ghcr.io/hivtools/hint-db-migrate`
-* `hintrImageTag`: the tag for `ghcr.io/hivtools/hintr` and `ghcr.io/hivtools/hintr-worker`
+* `subscriptionId`: the Azure subscription the environment lives in
+* `images`: the docker image tag each component follows, usually `main` (see [Images](#images)):
+  * `hint`: `ghcr.io/hivtools/hint`
+  * `hintr`: `ghcr.io/hivtools/hintr` **and** `ghcr.io/hivtools/hintr-worker`, which must always match
+  * `hintDb`: `ghcr.io/hivtools/hint-db-migrate`, built from [hint-db](https://github.com/hivtools/hint-db)
 * `adrUrl`, `authClientAudience`, `authClientAdrServerUrl`: the ADR instance the web app talks to (production uses adr.unaids.org, staging uses dev.adr.fjelltopp.org)
 * `authClientUrl`: the OAuth2 (Auth0) domain used for login (production uses auth-hivtools.unaids.org, staging uses dev-udfgla0l.eu.auth0.com)
 * `env`: secrets fetched from the Avenir auth server before a deploy. Each entry (`dbPassword`, `issueReportUrl`, `authClientId`, `authClientSecret`) names the key to fetch for that secret (e.g. staging's `authClientId` is `AVENIR_NM_OAUTH2_CLIENT_ID_STAGING`). The CLI sets each fetched key as an environment variable of the same name, and the bicepparam files read the name to use from this config
@@ -83,52 +85,77 @@ az containerapp job execution list -g nmsHint-RG -n nms-db-migrate-job -o table
 az containerapp job logs show -g nmsHint-RG -n nms-db-migrate-job --container hint-db-migrate --format text
 ```
 
-### Updating a deployment
+### Images
 
-Pick the step that matches what changed.
+Containers always run an image **digest**, never a tag, so what runs only changes when someone deploys it. A tag like `main` moves with every build, and a container that runs a tag picks up whatever it points at the next time it starts. hintr scales to zero and every worker job starts a new container, so with tags they could change, and drift apart, at any time.
 
-**Bicep or config changes** (`params/`, `bicep/`, `config/`): redeploy the affected stack, usually `containers`:
+Each environment's tags are set in `images` in [config/environments.json](config/environments.json). The digest each tag resolved to when it was last deployed is pinned in `config/images.lock.json`, along with the git commit the image was built from when it's known. The lock file is written by the CLI and committed, so its git history is the deploy history. Bicep reads its digests from the lock file, so `deploy containers` never changes an image. Image changes go through `update-images`.
+
+The CLI also tags each Azure resource with `image-tag`, `image-digest` and `image-revision` (the commit), so you can see in the portal where a running image came from.
+
+#### Seeing what's running
+
+```
+./main.py --env staging status
+```
+
+For each image this shows the configured tag, the pinned digest and commit, what's actually running, and whether a newer build of the tag is available.
+
+#### Deploying the latest build of each tag
+
+```
+./main.py --env staging update-images
+```
+
+This resolves each configured tag to its current digest, shows what will change and asks before going on. It then rolls the changes out directly with `az`, which is much quicker than the bicep stack, in this order:
+
+1. The DB migration job, whenever hint or hint-db-migrate changes. If it fails, nothing else changes.
+2. hintr and every worker job.
+3. The hint web app, and waits for it to come back up.
+
+It then writes the lock file and offers to commit and push it. If you'd rather do that yourself, say no and it prints the git commands. Anything that hasn't changed is left alone, so it's safe to re-run, e.g. after a failure part way through.
+
+hintr and hintr-worker are built one after the other. If the tag has moved for hintr but the worker build hasn't finished yet, `update-images` refuses to deploy the mismatched pair. Try again once the hintr build has finished.
+
+#### Deploying one component, or a branch
+
+Give a component flag to update only that component:
+
+```
+./main.py --env staging update-images --hintr                 # hintr and workers, latest build of the configured tag
+./main.py --env staging update-images --hint my-branch        # pin hint to a branch
+./main.py --env staging update-images --hint-db my-branch     # pin hint-db-migrate to a branch
+./main.py --env staging update-images --hint main             # back to main
+```
+
+Giving a tag also changes the component's tag in `environments.json`, so it stays pinned to the branch: a later `update-images` gets the newest build of the branch, until you set it back. Both files are part of the commit it offers to make.
+
+The old hint keeps running while the DB migration runs. This is fine for migrations that only add to the schema, which has been true of all of them so far. If a migration changes something the running hint uses, add `--stop-hint` to stop the web app until the new hint is in place.
+
+#### Rolling back
+
+Revert the lock file to the deploy you want to go back to and roll it out:
+
+```
+git revert <deploy commit>        # or: git checkout <commit> -- config/images.lock.json
+./main.py --env staging update-images --from-lock
+```
+
+`--from-lock` doesn't resolve any tags, it deploys exactly what the lock file says. You can also pin a component to a digest from `status` or the lock history, e.g. `--hintr sha256:1dbd4b9a...`.
+
+#### Bicep and config changes
+
+For changes to `params/`, `bicep/` or the rest of `config/`, redeploy the affected stack, usually `containers`:
 
 ```
 ./main.py --env production deploy containers
 ```
 
-**A new hintr image on the same tag** (e.g. a new build of `main`): `deploy containers` won't pick it up, because the bicep hasn't changed. Run:
+Before the stack runs, the CLI checks that the lock file matches the configured tags and what's actually running. If not, it stops and tells you to run `update-images` first, so the deploy can't change an image, or skip the migration that should run before it.
 
-```
-./main.py --env production update-hintr
-```
+#### A new environment
 
-This looks up the current digest of the configured hintr and hintr-worker tags and points the hintr container app and every worker job at that digest.
-
-**A new hint image on the same tag**: `update-hintr` does not touch the hint web app. Restart the web app and it pulls the image for its tag again:
-
-```
-az webapp restart -g nmHint-RG -n nm-naomi        # production
-az webapp restart -g nmsHint-RG -n nms-naomi      # staging
-```
-
-**A different tag** (e.g. a release or a branch): change `hintImageTag` or `hintrImageTag` for the environment in [config/environments.json](config/environments.json), then run `deploy containers`. See the note on `hint-db-migrate` below.
-
-### Deploying a hint branch to staging
-
-**Quick option: point the web app straight at the image.** Nothing in this repo needs to change.
-
-```
-az webapp config container set -g nmsHint-RG -n nms-naomi \
-    --container-image-name ghcr.io/hivtools/hint:<branch-name>
-```
-
-The web app restarts with the new image. To pick up a later push to the same branch, run `az webapp restart -g nmsHint-RG -n nms-naomi`. The next `deploy containers` (or `deploy all`) on staging sets the image back to `hintImageTag`.
-
-**Persistent option: change the config.** Set `staging.hintImageTag` to the branch name in [config/environments.json](config/environments.json), then run:
-
-```
-./main.py --env staging deploy containers
-```
-
-> [!WARNING]
-> `hintImageTag` is also used as the tag for `ghcr.io/hivtools/hint-db-migrate`, which is built from the separate [hint-db](https://github.com/hivtools/hint-db) repo. If hint-db has no branch with the same name, the image doesn't exist and the DB migration job fails, which fails the deployment. Use the quick option above unless the branch also needs DB migrations. If it does, push a branch with the same name to hint-db so its image is built.
+`update-images` pins the images in the lock file even if nothing is deployed yet. So for a new environment, run `update-images` first, then `deploy all`.
 
 ## Debugging
 
@@ -146,9 +173,3 @@ To stream the hint web app logs:
 ```
 az webapp log tail -g nmsHint-RG -n nms-naomi
 ```
-
-## TODO
-
-* `deploy containers` doesn't redeploy when an image is updated on the same tag, only when the config changes. `update-hintr` works around this for hintr, but hint has to be restarted by hand.
-* `hint-db-migrate` shares `hintImageTag` with hint. A separate tag would make branch deploys simpler.
-

@@ -14,8 +14,11 @@ resource containerAppsEnvironment 'Microsoft.App/managedEnvironments@2024-03-01'
   name: containerAppsEnvironmentName
 }
 
-@description('DB migrate docker image to use')
+@description('DB migrate image, pinned to a digest')
 param dbMigrateImage string
+
+@description('Tags recording where the image came from')
+param imageTags object
 
 @description('Name of the DB migrate job')
 param dbMigrateJobName string = '${prefix}-db-migrate-job'
@@ -35,6 +38,7 @@ var databaseHostname = '${postgresServerName}.postgres.database.azure.com'
 resource hintDbMigration 'Microsoft.App/jobs@2025-02-02-preview' = {
   name: dbMigrateJobName
   location: location
+  tags: imageTags
   properties: {
     environmentId: containerAppsEnvironment.id
     workloadProfileName: 'Consumption'

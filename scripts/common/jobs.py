@@ -91,3 +91,11 @@ def print_job_logs(resource_group, job_name, execution, container_name):
             "Couldn't fetch the logs from the replica. Find them in the naomiLogs "
             f"Log Analytics workspace, table ContainerAppConsoleLogs, for job {job_name}"
         )
+
+
+def run_db_migration(config):
+    run_job(
+        config["resourceGroup"],
+        f"{config['prefix']}-db-migrate-job",
+        container_name="hint-db-migrate",
+    )

@@ -28,10 +28,8 @@ param faBlobStorageAccountName = config.faBlobStorageAccountName
 param faStorageContainerName = 'active-jobs'
 param activeJobsFunctionAppName = '${prefix}-active-jobs'
 
-param hintImage = 'ghcr.io/hivtools/hint:${config.hintImageTag}'
-param dbMigrateImage = 'ghcr.io/hivtools/hint-db-migrate:${config.hintImageTag}'
-param hintrImage = 'ghcr.io/hivtools/hintr:${config.hintrImageTag}'
-param hintrWorkerImage = 'ghcr.io/hivtools/hintr-worker:${config.hintrImageTag}'
+// Digests pinned by `./main.py update-images`
+param images = loadJsonContent('../config/images.lock.json')[deploy_environment]
 
 param hintWebAppName = '${prefix}-naomi'
 param applicationUrl = config.applicationUrl

@@ -46,6 +46,40 @@ var redisInfo object = {
 }
 
 // ------------------
+// Images
+// ------------------
+
+// Images are deployed by digest, from config/images.lock.json (written by
+// `./main.py update-images`), so a deploy never changes the code that runs
+@description('An image pinned to a digest, an entry in config/images.lock.json')
+type pinnedImage = {
+  image: string
+  tag: string
+  digest: string
+  revision: string?
+  resolvedAt: string?
+}
+
+type pinnedImages = {
+  hint: pinnedImage
+  hintr: pinnedImage
+  hintrWorker: pinnedImage
+  hintDbMigrate: pinnedImage
+}
+
+@description('Pinned images for this environment, from config/images.lock.json')
+param images pinnedImages
+
+func imageRef(pinned pinnedImage) string => '${pinned.image}@${pinned.digest}'
+
+// The same tags `update-images` sets, see scripts/common/resources.py
+func imageTags(pinned pinnedImage) object => {
+  'image-tag': pinned.tag
+  'image-digest': pinned.digest
+  'image-revision': pinned.?revision ?? 'unknown'
+}
+
+// ------------------
 // App config
 // ------------------
 
@@ -59,16 +93,14 @@ var redisInfo object = {
 // Migrate DB
 // ------------------
 
-@description('DB migrate docker image to use')
-param dbMigrateImage string
-
 module migrateDbModule 'app/migrate_db.bicep' = {
   name: 'migrateDb'
   params: {
     prefix: prefix
     location: location
     containerAppsEnvironmentName: containerAppsEnvironmentName
-    dbMigrateImage: dbMigrateImage
+    dbMigrateImage: imageRef(images.hintDbMigrate)
+    imageTags: imageTags(images.hintDbMigrate)
     databaseName: databaseName
     postgresServerName: postgresServerName
     dbPassword: dbPassword
@@ -82,9 +114,6 @@ module migrateDbModule 'app/migrate_db.bicep' = {
 @description('hintr container app name')
 param hintrName string
 
-@description('hintr docker image to use')
-param hintrImage string
-
 @description('Name of uploads volume')
 param uploadsVolume string = 'uploads-volume'
 
@@ -97,9 +126,10 @@ param hintrCpu string
 @description('hintr container memory, e.g. "1Gi", "4Gi". Must be 2x CPU on the Consumption profile')
 param hintrMemory string
 
-resource hintr'Microsoft.App/containerApps@2024-03-01' = {
+resource hintr 'Microsoft.App/containerApps@2024-03-01' = {
   name: hintrName
   location: location
+  tags: imageTags(images.hintr)
   properties: {
     managedEnvironmentId: containerAppsEnvironment.id
     configuration: {
@@ -113,7 +143,7 @@ resource hintr'Microsoft.App/containerApps@2024-03-01' = {
       containers: [
         {
           name: 'hintr'
-          image: hintrImage
+          image: imageRef(images.hintr)
           command: [
             '/usr/local/bin/hintr_api'
           ]
@@ -234,16 +264,14 @@ module activeJobsFunctionAppModule 'app/active_jobs_fa.bicep' = {
 // HINTR workers
 // ------------------
 
-@description('hintr worker docker image to use')
-param hintrWorkerImage string
-
 module workerJobModule 'app/worker_job.bicep' = {
   name: 'workerJob'
   params: {
     prefix: prefix
     location: location
     containerAppsEnvironmentName: containerAppsEnvironmentName
-    hintrWorkerImage: hintrWorkerImage
+    hintrWorkerImage: imageRef(images.hintrWorker)
+    imageTags: imageTags(images.hintrWorker)
     redisConnectionString: redisInfo.connectionString
     resultsVolume: resultsVolume
     resultsMount: 'results-mount-rw'
@@ -261,9 +289,6 @@ module workerJobModule 'app/worker_job.bicep' = {
 @secure()
 @description('Password for the hint database user')
 param dbPassword string
-
-@description('hint docker image to use')
-param hintImage string
 
 @description('hint web app name')
 param hintWebAppName string = 'nm-naomi'
@@ -327,6 +352,7 @@ resource hintWebApp 'Microsoft.Web/sites@2024-04-01' = {
   name: hintWebAppName
   location: location
   kind: 'app,linux,container'
+  tags: imageTags(images.hint)
   properties: {
     serverFarmId: appServicePlan.id
     virtualNetworkSubnetId: hintSubnet.id
@@ -386,7 +412,7 @@ resource hintWebApp 'Microsoft.Web/sites@2024-04-01' = {
           value: authClientUrl
         }
       ]
-      linuxFxVersion: 'DOCKER|${hintImage}'
+      linuxFxVersion: 'DOCKER|${imageRef(images.hint)}'
       appCommandLine: '--azure'
       azureStorageAccounts: {
         uploadsMount: {

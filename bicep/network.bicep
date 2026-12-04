@@ -24,12 +24,6 @@ param vnetSettings object = {
       public: false
     }
     {
-      name: '${prefix}-hint-db-migrate-subnet'
-      addressPrefix: '10.0.2.0/24'
-      service: 'Microsoft.ContainerInstance/containerGroups'
-      public: false
-    }
-    {
       name: '${prefix}-hint-db-subnet'
       addressPrefix: '10.0.3.0/24'
       service: 'Microsoft.DBforPostgreSQL/flexibleServers'

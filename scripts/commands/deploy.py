@@ -1,6 +1,7 @@
 import json
 
 from ..common.az import ROOT, DeployError, az
+from ..common.jobs import run_job
 
 # Param files are shared between environments, they read HINT_ENV to pick
 # their values from environments.json
@@ -114,6 +115,16 @@ def deploy_stack(stack, config, debug=False):
         "detachAll",
         "--deny-settings-mode",
         "denyDelete",
+    )
+    if stack == "containers":
+        run_db_migration(config)
+
+
+def run_db_migration(config):
+    run_job(
+        config["resourceGroup"],
+        f"{config['prefix']}-db-migrate-job",
+        container_name="hint-db-migrate",
     )
 
 

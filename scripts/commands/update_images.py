@@ -149,42 +149,97 @@ def wait_for_hint(config, entry):
     )
 
 
-def rollout(config, changes, stop_hint=False):
-    """Point resources at their new images in a safe order: the DB migration
-    first (and every time hint changes), then hintr and its workers, then hint.
+class ImagePlan:
+    """What deploying `targets` (lock entries for each image) would change."""
 
-    `changes` is [(resource, lock entry)] for resources that need a new image."""
-    by_key = {}
+    def __init__(self, config, env, targets, new_tags=None):
+        self.env = env
+        self.targets = targets
+        self.new_tags = new_tags or {}
+        self.old_lock = load_lock().get(env, {})
+        self.live = live_images(config)
+        # Resources that run a different image than their target. Not-deployed ones are created by bicep
+        self.changes = [
+            (resource, targets[resource.image_key])
+            for resource, ref in self.live
+            if ref is not None and ref != image_ref(targets[resource.image_key])
+        ]
+        lock_changed = {key for key in IMAGES if self.old_lock.get(key) != targets[key]}
+        self.changed_keys = lock_changed | {resource.image_key for resource, _ in self.changes}
+
+    @property
+    def nothing_to_do(self):
+        return not self.changed_keys and not self.new_tags
+
+    def changing(self, image_key):
+        return any(resource.image_key == image_key for resource, _ in self.changes)
+
+    def show(self):
+        print(f"\nImages for {self.env.upper()}:")
+        rows = []
+        for key in IMAGES:
+            refs = [ref for resource, ref in self.live if resource.image_key == key]
+            entry = self.targets[key]
+            rows.append(
+                [
+                    key,
+                    entry["tag"],
+                    summarise_live(refs),
+                    short_digest(entry["digest"]),
+                    short_revision(entry["revision"]),
+                    "update" if self.changing(key) else "-",
+                ]
+            )
+        print_table(["image", "tag", "running", "new", "commit", "action"], rows)
+        not_deployed = [resource.name for resource, ref in self.live if ref is None]
+        if not_deployed:
+            print(f"\nNot deployed yet: {', '.join(not_deployed)}")
+        if self.changes:
+            print(f"\nWill update: {', '.join(resource.name for resource, _ in self.changes)}")
+
+    def changes_for(self, *image_keys):
+        return [(resource, entry) for resource, entry in self.changes if resource.image_key in image_keys]
+
+
+def update_resources(changes):
     for resource, entry in changes:
-        by_key.setdefault(resource.image_key, []).append((resource, entry))
-    hint_changes = by_key.get("hint", [])
+        resource.set_image(image_ref(entry))
+        resource.tag(entry)
+
+
+def migrate_first(config, plan):
+    """Run the DB migration, on its new image, before hint changes. It runs whenever
+    hint or hint-db-migrate changes. Returns whether it ran (the job may not exist yet)."""
+    if not (plan.changing("hint") or plan.changing("hintDbMigrate")):
+        return False
+    if migration_job(config).image() is None:
+        print("The DB migration job isn't deployed yet, skipping the migration")
+        return False
+    update_resources(plan.changes_for("hintDbMigrate"))
+    run_db_migration(config)
+    return True
+
+
+def rollout(config, plan, stop_hint=False):
+    """Point resources at their new images in a safe order: the DB migration
+    first (and every time hint changes), then hintr and its workers, then hint."""
+    hint_changes = plan.changes_for("hint")
     web_app = hint_web_app(config)
     stopped = False
-
-    def update(items):
-        for resource, entry in items:
-            resource.set_image(image_ref(entry))
-            resource.tag(entry)
-
     try:
         if stop_hint and hint_changes:
             print(f"Stopping {web_app.name}")
             az("webapp", "stop", "-n", web_app.name, "-g", web_app.resource_group)
             stopped = True
-        if hint_changes or "hintDbMigrate" in by_key:
-            if migration_job(config).image() is None:
-                print("The DB migration job isn't deployed yet, skipping the migration")
-            else:
-                update(by_key.get("hintDbMigrate", []))
-                run_db_migration(config)
-        update(by_key.get("hintr", []) + by_key.get("hintrWorker", []))
-        update(hint_changes)
+        migrate_first(config, plan)
+        update_resources(plan.changes_for("hintr", "hintrWorker"))
+        update_resources(hint_changes)
     finally:
         if stopped:
             print(f"Starting {web_app.name}")
             az("webapp", "start", "-n", web_app.name, "-g", web_app.resource_group)
     if hint_changes:
-        wait_for_hint(config, hint_changes[0][1])
+        wait_for_hint(config, plan.targets["hint"])
 
 
 def describe_entry(entry):
@@ -209,58 +264,54 @@ def commit_message(env, old_lock, targets, changed_keys):
     return "\n".join(lines)
 
 
+def write_lock(plan):
+    """Pin the plan's images in the lock file (and new tags in environments.json).
+    Returns the files that changed."""
+    changed_files = []
+    lock = load_lock()
+    if lock.get(plan.env) != plan.targets:
+        lock[plan.env] = {key: plan.targets[key] for key in IMAGES}
+        save_lock(lock)
+        changed_files.append(LOCK_FILE)
+    if plan.new_tags:
+        environments = json.loads(ENVIRONMENTS_FILE.read_text())
+        environments[plan.env]["images"].update(plan.new_tags)
+        ENVIRONMENTS_FILE.write_text(json.dumps(environments, indent=4) + "\n")
+        changed_files.append(ENVIRONMENTS_FILE)
+    return changed_files
+
+
+def offer_commit(plan, changed_files, yes, push):
+    if changed_files:
+        git.commit_and_push(
+            changed_files,
+            commit_message(plan.env, plan.old_lock, plan.targets, plan.changed_keys),
+            ask=confirm,
+            yes=yes,
+            push=push,
+        )
+
+
 def update_images(config, env, requested, from_lock=False, stop_hint=False, yes=False, push=True):
     """requested: component -> tag (or CONFIGURED). Empty means every component."""
     git.warn_if_stale()
-    old_lock = load_lock().get(env, {})
     if from_lock:
         targets, new_tags = dict(locked_images(env)), {}
     else:
         targets, new_tags = resolve_targets(config, env, requested or dict.fromkeys(COMPONENTS, CONFIGURED))
     check_hintr_revisions(targets)
 
-    live = live_images(config)
-    changes = [
-        (resource, targets[resource.image_key])
-        for resource, ref in live
-        if ref is not None and ref != image_ref(targets[resource.image_key])
-    ]
-    lock_changed_keys = {key for key in IMAGES if old_lock.get(key) != targets[key]}
-    changed_keys = lock_changed_keys | {resource.image_key for resource, _ in changes}
-
-    print(f"\nImages for {env.upper()}:")
-    rows = []
-    for key in IMAGES:
-        refs = [ref for resource, ref in live if resource.image_key == key]
-        entry = targets[key]
-        action = "update" if any(r.image_key == key for r, _ in changes) else "-"
-        rows.append(
-            [
-                key,
-                entry["tag"],
-                summarise_live(refs),
-                short_digest(entry["digest"]),
-                short_revision(entry["revision"]),
-                action,
-            ]
-        )
-    print_table(["image", "tag", "running", "new", "commit", "action"], rows)
-    not_deployed = [resource.name for resource, ref in live if ref is None]
-    if not_deployed:
-        print(f"\nNot deployed yet, run `deploy containers` to create: {', '.join(not_deployed)}")
-
-    if not changed_keys and not new_tags:
+    plan = ImagePlan(config, env, targets, new_tags)
+    plan.show()
+    if plan.nothing_to_do:
         print(f"\nNothing to do, {env} already runs these images")
         return
-
-    if changes:
-        print(f"\nWill update: {', '.join(resource.name for resource, _ in changes)}")
     if not (yes or confirm("Continue?")):
         print("Cancelled")
         return
 
     try:
-        rollout(config, changes, stop_hint)
+        rollout(config, plan, stop_hint)
     except BaseException:  # including Ctrl-C part way through
         print(
             "\nThe rollout stopped part way, the lock file has not been updated. "
@@ -269,27 +320,9 @@ def update_images(config, env, requested, from_lock=False, stop_hint=False, yes=
         )
         raise
 
-    changed_files = []
-    lock = load_lock()
-    if lock.get(env) != targets:
-        lock[env] = {key: targets[key] for key in IMAGES}
-        save_lock(lock)
-        changed_files.append(LOCK_FILE)
-    if new_tags:
-        environments = json.loads(ENVIRONMENTS_FILE.read_text())
-        environments[env]["images"].update(new_tags)
-        ENVIRONMENTS_FILE.write_text(json.dumps(environments, indent=4) + "\n")
-        changed_files.append(ENVIRONMENTS_FILE)
+    changed_files = write_lock(plan)
     print(f"\n{env} is updated")
-
-    if changed_files:
-        git.commit_and_push(
-            changed_files,
-            commit_message(env, old_lock, targets, changed_keys),
-            ask=confirm,
-            yes=yes,
-            push=push,
-        )
+    offer_commit(plan, changed_files, yes, push)
 
 
 def status(config, env):

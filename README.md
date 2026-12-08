@@ -76,7 +76,7 @@ Every stack except resource groups is deployed as an Azure deployment stack with
 The hint database schema is migrated by `ghcr.io/hivtools/hint-db-migrate` (flyway, built from [hint-db](https://github.com/hivtools/hint-db)), which runs as the manual Container Apps job `<prefix>-db-migrate-job`. You shouldn't need to start it yourself, the CLI runs it and waits for it:
 
 * `update-images` runs it whenever hint or hint-db-migrate changes, before hint is updated. If it fails, `update-images` stops there, so hint is never updated onto a schema that failed to migrate.
-* `deploy containers` runs it after the stack, which matters for a new environment, where the stack has only just created the job.
+* `deploy containers` runs it before the stack when hint or hint-db-migrate changes and the job already exists, otherwise after the stack, which matters for a new environment, where the stack has only just created the job.
 
 Flyway only applies migrations that haven't run yet, so running it when there's nothing new is harmless. If a migration fails the command fails and prints the job's logs.
 
@@ -91,7 +91,7 @@ az containerapp job logs show -g nmsHint-RG -n nms-db-migrate-job --container hi
 
 Containers always run an image **digest**, never a tag, so what runs only changes when someone deploys it. A tag like `main` moves with every build, and a container that runs a tag picks up whatever it points at the next time it starts. hintr scales to zero and every worker job starts a new container, so with tags they could change, and drift apart, at any time.
 
-Each environment's tags are set in `images` in [config/environments.json](config/environments.json). The digest each tag resolved to when it was last deployed is pinned in `config/images.lock.json`, along with the git commit the image was built from when it's known. The lock file is written by the CLI and committed, so its git history is the deploy history. Bicep reads its digests from the lock file, so `deploy containers` never changes an image. Image changes go through `update-images`.
+Each environment's tags are set in `images` in [config/environments.json](config/environments.json). The digest each tag resolved to when it was last deployed is pinned in `config/images.lock.json`, along with the git commit the image was built from when it's known. The lock file is written by the CLI and committed, so its git history is the deploy history. Bicep reads its digests from the lock file. `update-images` is the quick way to change images, it skips bicep. `deploy containers` can change them too, and asks first (see below).
 
 The CLI also tags each Azure resource with `image-tag`, `image-digest` and `image-revision` (the commit), so you can see in the portal where a running image came from.
 
@@ -153,11 +153,11 @@ For changes to `params/`, `bicep/` or the rest of `config/`, redeploy the affect
 ./main.py --env production deploy containers
 ```
 
-Before the stack runs, the CLI checks that the lock file matches the configured tags and what's actually running. If not, it stops and tells you to run `update-images` first, so the deploy can't change an image, or skip the migration that should run before it.
+Before the stack runs, the CLI compares the configured tags with the lock file. Components whose tag changed (or that aren't pinned yet) are resolved again, the rest keep their locked digest. If that changes any image compared with the lock or what's running, it shows the changes and asks whether to deploy them, or cancel (`--yes` skips the question). It then runs the DB migration before the stack if hint or hint-db-migrate is changing, writes the lock, deploys the stack, waits for hint to serve its new commit if hint changed, and offers to commit the lock like `update-images` does.
 
 #### A new environment
 
-`update-images` pins the images in the lock file even if nothing is deployed yet. So for a new environment, run `update-images` first, then `deploy all`.
+`deploy all` pins the configured tags in the lock file as part of the containers stack, so a new environment needs nothing else first.
 
 ## hint 3 (Kotlin) and hint 4 (Python)
 

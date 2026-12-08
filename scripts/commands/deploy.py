@@ -1,10 +1,19 @@
 import json
 
 from ..common.az import ROOT, DeployError, az
-from ..common.images import COMPONENTS, image_ref, locked_images, short_digest
+from ..common.images import COMPONENTS, load_lock
 from ..common.jobs import run_db_migration
-from ..common.prompt import print_table
-from ..common.resources import live_images
+from ..common.prompt import confirm
+from .update_images import (
+    CONFIGURED,
+    ImagePlan,
+    check_hintr_revisions,
+    migrate_first,
+    offer_commit,
+    resolve_targets,
+    wait_for_hint,
+    write_lock,
+)
 
 # Param files are shared between environments, they read HINT_ENV to pick
 # their values from environments.json
@@ -89,7 +98,7 @@ def deploy_resource_groups(config, debug=False):
     )
 
 
-def deploy_stack(stack, config, debug=False):
+def deploy_stack(stack, config, debug=False, image_plan=None):
     if stack == RESOURCE_GROUPS:
         deploy_resource_groups(config, debug)
         return
@@ -99,6 +108,13 @@ def deploy_stack(stack, config, debug=False):
             f"Stack '{stack}' is not deployed for this environment (no '{resource_group_key}' set)"
         )
     resource_group = config[resource_group_key]
+
+    migrated = False
+    if stack == "containers":
+        # Bicep reads the images from the lock file, so it is written before the stack. The
+        # migration runs first, so hint never starts on a schema that hasn't been migrated
+        migrated = migrate_first(config, image_plan)
+        changed_files = write_lock(image_plan)
 
     print(f"Deploying {stack_name} to {resource_group}")
     az(
@@ -120,7 +136,12 @@ def deploy_stack(stack, config, debug=False):
         "denyDelete",
     )
     if stack == "containers":
-        run_db_migration(config)
+        # Also creates the schema of a new environment, whose job the stack has just created
+        if not migrated:
+            run_db_migration(config)
+        if image_plan.changing("hint"):
+            wait_for_hint(config, image_plan.targets["hint"])
+        offer_commit(image_plan, changed_files, image_plan.yes, image_plan.push)
 
 
 def build_params(stack):
@@ -131,36 +152,33 @@ def build_params(stack):
     return {name: param.get("value") for name, param in parameters.items()}
 
 
-def check_pinned_images(config, env):
-    """Before a containers deploy: make sure bicep, which reads digests from the
-    lock file, won't change any image. Image changes go through update-images,
-    which rolls them out in a safe order."""
-    print("Checking pinned images")
-    entries = locked_images(env)
+def plan_container_images(config, env, yes=False, push=True):
+    """Before a containers deploy: work out the images bicep will deploy, show any that
+    would change and ask. Returns the plan, or None if the user cancels.
 
-    mismatched_tags = [
-        f"  {component} is configured as '{tag}' but the lock has '{entries[keys[0]]['tag']}'"
+    The images come from the lock file. A component whose tag in environments.json
+    differs from the lock (or isn't pinned yet) is resolved again, so a deploy picks up
+    a tag you've changed, but never a newer build of a tag you haven't."""
+    old_lock = load_lock().get(env, {})
+    retag = {
+        component: CONFIGURED
         for component, keys in COMPONENTS.items()
-        for tag in [config["images"][component]]
-        if any(entries[key]["tag"] != tag for key in keys)
-    ]
-    if mismatched_tags:
-        raise DeployError(
-            "The image tags in environments.json don't match the lock file:\n"
-            + "\n".join(mismatched_tags)
-            + f"\nRun `./main.py --env {env} update-images` to pin and roll out the configured tags"
-        )
+        if any(key not in old_lock or old_lock[key]["tag"] != config["images"][component] for key in keys)
+    }
+    targets, _ = resolve_targets(config, env, retag)
+    plan = ImagePlan(config, env, targets)
+    plan.yes, plan.push = yes, push
+    if not plan.changed_keys:
+        print(f"Images: no change, {env} keeps the images it runs")
+        return plan
 
-    differs = [
-        [resource.name, ref, short_digest(entries[resource.image_key]["digest"])]
-        for resource, ref in live_images(config)
-        if ref is not None and ref != image_ref(entries[resource.image_key])
-    ]
-    if differs:
-        print_table(["resource", "running", "lock"], differs)
-        raise DeployError(
-            "What's running differs from the lock file (e.g. you pulled a lock change, or "
-            "reverted one). Deploying would change these images without running the DB "
-            f"migration first. Run `./main.py --env {env} update-images --from-lock` to roll "
-            "out the lock in order, then deploy again"
-        )
+    if "hintr" in plan.changed_keys or "hintrWorker" in plan.changed_keys:
+        check_hintr_revisions(targets)
+    plan.show()
+    print(
+        "\nThis deploy will change these images along with the stack. The DB migration runs "
+        "first if hint or hint-db-migrate changes"
+    )
+    if not (yes or confirm("Deploy these images?")):
+        return None
+    return plan

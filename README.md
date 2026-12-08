@@ -8,8 +8,6 @@ Deployment configuration for Naomi (hint) on Azure. Infrastructure is defined in
 * [Azure CLI](https://learn.microsoft.com/en-us/cli/azure/install-azure-cli) (`az`), with bicep (`az bicep install`)
 * An Avenir access token. Set it as `AVENIR_ACCESS_TOKEN`, or the CLI will ask for it. The CLI uses it to fetch secrets, such as the DB password, from the Avenir auth server.
 
-If you aren't logged in to Azure, the CLI runs `az login` for you. It then switches the `az` CLI to the environment's subscription (`subscriptionId` in [config/environments.json](config/environments.json)) if it isn't already the current one, so there's no need to pick a subscription yourself first.
-
 ## Environments & Configuration
 
 Environments are defined in [config/environments.json](config/environments.json):
@@ -26,9 +24,9 @@ Each environment sets its region, its storage account names, its compute sizes, 
   * `hint`: `ghcr.io/hivtools/hint`
   * `hintr`: `ghcr.io/hivtools/hintr` **and** `ghcr.io/hivtools/hintr-worker`, which must always match
   * `hintDb`: `ghcr.io/hivtools/hint-db-migrate`, built from [hint-db](https://github.com/hivtools/hint-db)
-* `adrUrl`, `authClientAudience`, `authClientAdrServerUrl`: the ADR instance the web app talks to (production uses adr.unaids.org, staging uses dev.adr.fjelltopp.org)
-* `authClientUrl`: the OAuth2 (Auth0) domain used for login (production uses auth-hivtools.unaids.org, staging uses dev-udfgla0l.eu.auth0.com)
-* `env`: secrets fetched from the Avenir auth server before a deploy. Each entry (`dbPassword`, `issueReportUrl`, `authClientId`, `authClientSecret`) names the key to fetch for that secret (e.g. staging's `authClientId` is `AVENIR_NM_OAUTH2_CLIENT_ID_STAGING`). The CLI sets each fetched key as an environment variable of the same name, and the bicepparam files read the name to use from this config
+* `adrUrl`, `authClientAudience`, `authClientAdrServerUrl`: the ADR instance the web app talks to
+* `authClientUrl`: the OAuth2 (Auth0) domain used for login
+* `env`: secrets fetched from the Avenir auth server before a deploy. Each entry (`dbPassword`, `issueReportUrl`, `authClientId`, `authClientSecret`) names the key to fetch for that secret. The CLI sets each fetched key as an environment variable of the same name, and the bicepparam files read the name to use from this config
 
 Worker sizes and the countries routed to each queue are set in [config/workers.json](config/workers.json).
 
@@ -75,12 +73,16 @@ Every stack except resource groups is deployed as an Azure deployment stack with
 
 ### DB migrations
 
-The hint database schema is migrated by `ghcr.io/hivtools/hint-db-migrate` (flyway, built from [hint-db](https://github.com/hivtools/hint-db)), which runs as the manual Container Apps job `<prefix>-db-migrate-job`. After the `containers` stack deploys, the CLI starts the job and waits for it. If the migration fails the command fails and prints the job's logs. Flyway only applies migrations that haven't run yet, so running it on every deploy is safe.
+The hint database schema is migrated by `ghcr.io/hivtools/hint-db-migrate` (flyway, built from [hint-db](https://github.com/hivtools/hint-db)), which runs as the manual Container Apps job `<prefix>-db-migrate-job`. You shouldn't need to start it yourself, the CLI runs it and waits for it:
 
-To run it again by hand, or look at past runs:
+* `update-images` runs it whenever hint or hint-db-migrate changes, before hint is updated. If it fails, `update-images` stops there, so hint is never updated onto a schema that failed to migrate.
+* `deploy containers` runs it after the stack, which matters for a new environment, where the stack has only just created the job.
+
+Flyway only applies migrations that haven't run yet, so running it when there's nothing new is harmless. If a migration fails the command fails and prints the job's logs.
+
+To look at past runs:
 
 ```
-az containerapp job start -g nmsHint-RG -n nms-db-migrate-job
 az containerapp job execution list -g nmsHint-RG -n nms-db-migrate-job -o table
 az containerapp job logs show -g nmsHint-RG -n nms-db-migrate-job --container hint-db-migrate --format text
 ```

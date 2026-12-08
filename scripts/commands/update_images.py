@@ -33,7 +33,8 @@ from ..common.resources import hint_web_app, live_images, migration_job
 # Value of a bare `--hint` flag: use the tag configured in environments.json
 CONFIGURED = "<configured>"
 
-HINT_START_TIMEOUT = 300
+HINT_START_TIMEOUT = 600
+POLL_SECONDS = 10
 
 
 def describe_live(ref):
@@ -96,23 +97,56 @@ def check_hintr_revisions(targets):
         )
 
 
-def wait_for_hint(config):
+def hint_version(base_url):
+    """What hint reports at /meta/version: ("commit", sha), ("no-endpoint", None)
+    for a hint built before it had the endpoint, or ("down", reason)."""
+    url = base_url.rstrip("/") + "/meta/version"
+    try:
+        with urllib.request.urlopen(url, timeout=10) as response:
+            return "commit", json.load(response)["data"]["commit"]
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return "no-endpoint", None
+        return "down", f"HTTP {e.code}"
+    except (urllib.error.URLError, TimeoutError, ValueError, KeyError, TypeError) as e:
+        return "down", str(e)
+
+
+def wait_for_hint(config, entry):
+    """Wait until hint serves the commit we deployed. A 200 alone can't tell the
+    new container from the old one, which App Service may still be serving."""
     url = config["applicationUrl"]
-    # Give App Service time to stop the old container, so we don't see it answer
-    print(f"Waiting for hint to come up at {url}", end="", flush=True)
-    time.sleep(30)
+    expected = entry["revision"]
+    which = f"hint {short_revision(expected)}" if expected else "hint"
+    print(f"Waiting for {which} to be serving at {url}", end="", flush=True)
     deadline = time.monotonic() + HINT_START_TIMEOUT
+    last = None
     while time.monotonic() < deadline:
-        try:
-            with urllib.request.urlopen(url, timeout=10) as response:
-                if response.status == 200:
-                    print("\nhint is up")
-                    return
-        except (urllib.error.URLError, TimeoutError):
-            pass
+        state, value = hint_version(url)
+        if state == "commit" and expected and value == expected:
+            print(f"\nhint {short_revision(expected)} is up")
+            return
+        if state == "no-endpoint" or (state == "commit" and not expected):
+            print(
+                "\nhint is responding, but can't confirm the new version is the one serving: "
+                + (
+                    "this hint doesn't report its version (/meta/version, added in hint#1270)"
+                    if state == "no-endpoint"
+                    else "the image doesn't record which commit it was built from"
+                )
+            )
+            return
+        if state == "commit":
+            last = f"still serving {short_revision(value)}"
+        else:
+            last = f"not responding ({value})"
         print(".", end="", flush=True)
-        time.sleep(10)
-    print(f"\nWarning: hint didn't respond at {url} within {HINT_START_TIMEOUT}s, check its logs")
+        time.sleep(POLL_SECONDS)
+    print(
+        f"\nWarning: hint {short_revision(expected)} wasn't serving at {url} within "
+        f"{HINT_START_TIMEOUT}s, it was {last}. Check its logs: az webapp log tail "
+        f"-g {config['resourceGroup']} -n {config['prefix']}-naomi"
+    )
 
 
 def rollout(config, changes, stop_hint=False):
@@ -150,7 +184,7 @@ def rollout(config, changes, stop_hint=False):
             print(f"Starting {web_app.name}")
             az("webapp", "start", "-n", web_app.name, "-g", web_app.resource_group)
     if hint_changes:
-        wait_for_hint(config)
+        wait_for_hint(config, hint_changes[0][1])
 
 
 def describe_entry(entry):

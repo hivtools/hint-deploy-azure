@@ -113,7 +113,7 @@ This resolves each configured tag to its current digest, shows what will change 
 
 1. The DB migration job, whenever hint or hint-db-migrate changes. If it fails, nothing else changes.
 2. hintr and every worker job.
-3. The hint web app, and waits for it to come back up.
+3. The hint web app. It then waits until hint reports, at `/meta/version`, that it's running the commit just deployed, so you know the new version is serving and not the old container. A hint built before it had that endpoint can't report its version, so then it only waits for hint to respond, and says it can't confirm the new version.
 
 It then writes the lock file and offers to commit and push it. If you'd rather do that yourself, say no and it prints the git commands. Anything that hasn't changed is left alone, so it's safe to re-run, e.g. after a failure part way through.
 

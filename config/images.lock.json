@@ -1,0 +1,32 @@
+{
+    "staging": {
+        "hint": {
+            "image": "ghcr.io/hivtools/hint",
+            "tag": "main",
+            "digest": "sha256:6b226c3fec4146b56574d1263a1a2cfddbb833844af07d12dcac87d5b727e003",
+            "revision": "e68eb3dd4c1e521065c0f00ec278cb9876d407ef",
+            "resolvedAt": "2026-12-08T15:06:11Z"
+        },
+        "hintr": {
+            "image": "ghcr.io/hivtools/hintr",
+            "tag": "main",
+            "digest": "sha256:b9050fac0ecf75dc26b28bcacb859d12c65f8cad4e17526c09016a1c4cd5597c",
+            "revision": "3cb670011c708ba252b7024d93331bbe5bb5fb0f",
+            "resolvedAt": "2026-12-08T14:49:10Z"
+        },
+        "hintrWorker": {
+            "image": "ghcr.io/hivtools/hintr-worker",
+            "tag": "main",
+            "digest": "sha256:739bb5015ddd8bd8e137775005da40345aef6d492389b9cc54d3769157785a83",
+            "revision": "3cb670011c708ba252b7024d93331bbe5bb5fb0f",
+            "resolvedAt": "2026-12-08T14:49:11Z"
+        },
+        "hintDbMigrate": {
+            "image": "ghcr.io/hivtools/hint-db-migrate",
+            "tag": "main",
+            "digest": "sha256:4ed201a6cee4f54cfe70c9114cd6031047dc9b4d9f019c6802233012fe6834e2",
+            "revision": "9edc7a8d813f51fad847a933b01b441fe80a047c",
+            "resolvedAt": "2026-12-08T14:49:13Z"
+        }
+    }
+}

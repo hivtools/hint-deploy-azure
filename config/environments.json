@@ -13,8 +13,11 @@
         "hintAppServicePlanSku": "P0V3",
         "hintrCpu": "2",
         "hintrMemory": "4Gi",
-        "hintImageTag": "main",
-        "hintrImageTag": "main",
+        "images": {
+            "hint": "main",
+            "hintr": "main",
+            "hintDb": "main"
+        },
         "adrUrl": "https://adr.unaids.org/",
         "authClientAudience": "https://adr.unaids.org",
         "authClientAdrServerUrl": "https://adr.unaids.org/",
@@ -40,8 +43,11 @@
         "hintAppServicePlanSku": "B1",
         "hintrCpu": "0.75",
         "hintrMemory": "1.5Gi",
-        "hintImageTag": "main",
-        "hintrImageTag": "main",
+        "images": {
+            "hint": "main",
+            "hintr": "main",
+            "hintDb": "main"
+        },
         "adrUrl": "https://dev.adr.fjelltopp.org/",
         "authClientAudience": "https://dev.adr.fjelltopp.org",
         "authClientAdrServerUrl": "https://dev.adr.fjelltopp.org/",

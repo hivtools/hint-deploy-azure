@@ -13,7 +13,7 @@ import argparse
 import subprocess
 import sys
 
-from .commands.deploy import TARGETS, check_pinned_images, deploy_stack, stacks_for_target
+from .commands.deploy import TARGETS, deploy_stack, plan_container_images, stacks_for_target
 from .commands.update_images import CONFIGURED, status, update_images
 from .common.az import DeployError
 from .common.azure_login import azure_login
@@ -38,6 +38,14 @@ def parse_args(argv):
     deploy.add_argument("target", choices=TARGETS)
     deploy.add_argument(
         "--debug", action="store_true", help="Pass --verbose --debug to az"
+    )
+    deploy.add_argument(
+        "--yes",
+        action="store_true",
+        help="Don't ask before deploying changed images; commit and push the lock file",
+    )
+    deploy.add_argument(
+        "--no-push", action="store_true", help="With --yes, commit but don't push"
     )
 
     update = commands.add_parser(
@@ -100,11 +108,16 @@ def run(config, args):
     if args.command == "deploy":
         stacks = stacks_for_target(args.target, config)
         azure_login(config)
+        image_plan = None
         if "containers" in stacks:
-            check_pinned_images(config, args.env)
+            # Asked before anything is deployed
+            image_plan = plan_container_images(config, args.env, yes=args.yes, push=not args.no_push)
+            if image_plan is None:
+                print("Cancelled")
+                return
         fetch_and_set_secret_env(*config["env"].values())
         for stack in stacks:
-            deploy_stack(stack, config, args.debug)
+            deploy_stack(stack, config, args.debug, image_plan)
     elif args.command == "update-images":
         azure_login(config)
         update_images(

@@ -69,7 +69,7 @@ def prompt_for_args():
         ],
     )
 
-    args = argparse.Namespace(env=env, command=command, target=None, debug=False)
+    args = argparse.Namespace(env=env, command=command, target=None, debug=False, yes=False, no_push=False)
     if command == "status":
         # Read only, nothing to confirm
         return config, args

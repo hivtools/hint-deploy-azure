@@ -3,9 +3,9 @@
         "hint": {
             "image": "ghcr.io/hivtools/hint",
             "tag": "main",
-            "digest": "sha256:221f5ea3f23ebc76362fe6e7c36fb0d01281f78fd47d706b0e540aa62eed6f4b",
-            "revision": "6dc2e7e580dc2c095ae31a5eb26d7505733d1b06",
-            "resolvedAt": "2026-12-08T14:48:54Z"
+            "digest": "sha256:6b226c3fec4146b56574d1263a1a2cfddbb833844af07d12dcac87d5b727e003",
+            "revision": "e68eb3dd4c1e521065c0f00ec278cb9876d407ef",
+            "resolvedAt": "2026-12-08T15:06:11Z"
         },
         "hintr": {
             "image": "ghcr.io/hivtools/hintr",

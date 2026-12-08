@@ -1,6 +1,7 @@
 {
     "production": {
         "prefix": "nm",
+        "subscriptionId": "94bb7502-c0d6-4223-8c60-58652d44e557",
         "location": "eastus2",
         "resourceGroup": "nmHint-RG",
         "observabilityResourceGroup": "nmHint-logs-RG",
@@ -27,6 +28,7 @@
     },
     "staging": {
         "prefix": "nms",
+        "subscriptionId": "94bb7502-c0d6-4223-8c60-58652d44e557",
         "location": "centralus",
         "resourceGroup": "nmsHint-RG",
         "observabilityResourceGroup": null,

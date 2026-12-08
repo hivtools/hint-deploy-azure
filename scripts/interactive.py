@@ -1,6 +1,4 @@
 import argparse
-import getpass
-import shlex
 
 from .commands.deploy import available_targets
 from .common.environment import environment_names, set_env
@@ -18,39 +16,8 @@ def choose(prompt, options):
         print("Invalid choice")
 
 
-def ask(prompt):
-    while True:
-        answer = input(f"{prompt}: ").strip()
-        if answer:
-            return answer
-
-
-def ask_password():
-    while True:
-        password = getpass.getpass("Password: ")
-        if password and password == getpass.getpass("Confirm password: "):
-            return password
-        print("Passwords empty or don't match")
-
-
 def confirm(prompt):
     return input(f"{prompt} [y/N]: ").strip().lower() in ("y", "yes")
-
-
-def choose_user_cli_args():
-    """Returns (args to run, args safe to display)."""
-    command = choose(
-        "Which user CLI command?",
-        [
-            ("add-user", "add-user: create a user"),
-            ("user-exists", "user-exists: check if a user exists"),
-            ("remove-user", "remove-user: delete a user"),
-        ],
-    )
-    email = ask("Email")
-    if command == "add-user":
-        return [command, email, ask_password()], [command, email, "<password>"]
-    return [command, email], [command, email]
 
 
 def prompt_for_args():
@@ -67,12 +34,11 @@ def prompt_for_args():
                 "update-hintr",
                 "update-hintr: update hintr and workers to the latest image for their tag",
             ),
-            ("user-cli", "user-cli: run the hint user CLI"),
         ],
     )
 
     args = argparse.Namespace(
-        env=env, command=command, target=None, debug=False, cli_args=[]
+        env=env, command=command, target=None, debug=False
     )
     if command == "deploy":
         targets = available_targets(config)
@@ -87,9 +53,6 @@ def prompt_for_args():
             ],
         )
         summary = f"deploy {args.target}: {', '.join(targets[args.target])}"
-    elif command == "user-cli":
-        args.cli_args, display_args = choose_user_cli_args()
-        summary = f"user-cli {shlex.join(display_args)}"
     else:
         summary = command
 

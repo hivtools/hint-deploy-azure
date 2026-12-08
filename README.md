@@ -26,7 +26,7 @@ Each environment sets its region, its storage account names, its compute sizes, 
   * `hintDb`: `ghcr.io/hivtools/hint-db-migrate`, built from [hint-db](https://github.com/hivtools/hint-db)
 * `adrUrl`, `authClientAudience`, `authClientAdrServerUrl`: the ADR instance the web app talks to
 * `authClientUrl`: the OAuth2 (Auth0) domain used for login
-* `env`: secrets fetched from the Avenir auth server before a deploy. Each entry (`dbPassword`, `issueReportUrl`, `authClientId`, `authClientSecret`) names the key to fetch for that secret. The CLI sets each fetched key as an environment variable of the same name, and the bicepparam files read the name to use from this config
+* `env`: secrets fetched from the Avenir auth server before a deploy. Each entry (`dbPassword`, `issueReportUrl`, `authClientId`, `authClientSecret`, `sessionEncryptionKeys`) names the key to fetch for that secret. The CLI sets each fetched key as an environment variable of the same name, and the bicepparam files read the name to use from this config
 
 Worker sizes and the countries routed to each queue are set in [config/workers.json](config/workers.json).
 
@@ -158,6 +158,28 @@ Before the stack runs, the CLI checks that the lock file matches the configured 
 #### A new environment
 
 `update-images` pins the images in the lock file even if nothing is deployed yet. So for a new environment, run `update-images` first, then `deploy all`.
+
+## hint 3 (Kotlin) and hint 4 (Python)
+
+hint 4 is a rewrite of the hint server in Python. Its image is still `ghcr.io/hivtools/hint`, but it reads different settings: `HINT_*` variables (see `backend/app/core/config.py` in [hint](https://github.com/hivtools/hint)) where the Kotlin image read `DB_URL`, `APPLICATION_URL`, `AVENIR_NM_*` and so on.
+
+Until production runs hint 4 and we no longer need to go back, the web app has both sets of settings (`pythonHintSettings` and `kotlinHintSettings` in [bicep/containers.bicep](bicep/containers.bicep)). Each image ignores the other's settings, so either image starts. That means switching is only an image change, and so is going back:
+
+1. Run `deploy containers`. The image doesn't change (it comes from the lock), but the web app gets the `HINT_*` settings. The Kotlin hint keeps running.
+2. Run `update-images --hint <tag>` with a tag of a hint 4 image, e.g. `hint-py` before the release is merged, or `main` after it. The DB migration runs first, as it always does.
+3. To go back, `git revert` the deploy commit and run `update-images --from-lock`.
+
+hint 4 needs one secret that hint 3 didn't: `HINT_SESSION_ENCRYPTION_KEYS`, the key it encrypts the Auth0 tokens in its sessions (in Postgres) with. It is fetched from the Avenir auth server as `AVENIR_NM_SESSION_ENCRYPTION_KEYS` (production) and `AVENIR_NM_SESSION_ENCRYPTION_KEYS_STAGING` (staging). Make one per environment with:
+
+```
+python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+```
+
+Keep it the same from one deploy to the next: a new key logs everyone out. To change it without logging people out, give two, comma separated, the new one first, and take the old one away later.
+
+hint 4 in production mode won't start without its required settings. If it doesn't come up, `az webapp log tail` shows the list of the missing ones.
+
+Once production runs hint 4, remove `kotlinHintSettings`, `appCommandLine: '--azure'` and the `configMount` (`/etc/hint`) from the web app.
 
 ## Debugging
 

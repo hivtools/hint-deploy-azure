@@ -7,6 +7,7 @@ param dbPassword = readEnvironmentVariable(config.env.dbPassword)
 param issueReportUrl = readEnvironmentVariable(config.env.issueReportUrl)
 param authClientId = readEnvironmentVariable(config.env.authClientId)
 param authClientSecret = readEnvironmentVariable(config.env.authClientSecret)
+param sessionEncryptionKeys = readEnvironmentVariable(config.env.sessionEncryptionKeys)
 
 param prefix = config.prefix
 param vnetName = '${prefix}-hint-nw'

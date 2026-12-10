@@ -333,6 +333,10 @@ param authClientAdrServerUrl string
 @description('OAuth2 (Auth0) domain used for login')
 param authClientUrl string
 
+@secure()
+@description('Fernet key(s), comma separated, that the Python hint encrypts the Auth0 tokens in its sessions with')
+param sessionEncryptionKeys string
+
 resource appServicePlan 'Microsoft.Web/serverfarms@2024-04-01' existing = {
   name: hintAppServicePlanName
 }
@@ -348,6 +352,55 @@ param databaseName string
 @description('Name of the postgres server')
 param postgresServerName string
 
+var hintrUrl = 'http://${hintr.properties.configuration.ingress.fqdn}'
+
+// The settings of the Python hint (hint 4), which reads HINT_* variables, see
+// backend/app/core/config.py in hint. In production it does not start unless
+// the database, hintr, application, ADR, Auth0 and issue report ones are set.
+//
+// The web app has these and the Kotlin hint's settings below at the same
+// time, and each image ignores the other's. So switching between the two is
+// only an image change (`update-images --hint <tag>`), and so is going back.
+var pythonHintSettings = [
+  { name: 'HINT_ENVIRONMENT', value: 'production' }
+  { name: 'HINT_APPLICATION_URL', value: applicationUrl }
+  { name: 'HINT_HINTR_URL', value: hintrUrl }
+  { name: 'HINT_DB_HOST', value: '${postgresServerName}.postgres.database.azure.com' }
+  { name: 'HINT_DB_NAME', value: databaseName }
+  { name: 'HINT_DB_USER', value: 'hintuser' }
+  { name: 'HINT_DB_PASSWORD', value: dbPassword }
+  { name: 'HINT_ADR_URL', value: adrUrl }
+  { name: 'HINT_AUTH0_DOMAIN', value: authClientUrl }
+  { name: 'HINT_AUTH0_CLIENT_ID', value: authClientId }
+  { name: 'HINT_AUTH0_CLIENT_SECRET', value: authClientSecret }
+  { name: 'HINT_AUTH0_AUDIENCE', value: authClientAudience }
+  { name: 'HINT_SESSION_ENCRYPTION_KEYS', value: sessionEncryptionKeys }
+  { name: 'HINT_ISSUE_REPORT_URL', value: issueReportUrl }
+  // Who may download a model run's debug zip. Empty means nobody
+  { name: 'HINT_GITHUB_AUTH_ORG', value: 'hivtools' }
+  { name: 'HINT_GITHUB_AUTH_TEAM_SLUG', value: 'naomi-debug' }
+  // App Service terminates TLS in front of the container. Without this
+  // uvicorn ignores X-Forwarded-Proto, and the redirects it makes say http://
+  { name: 'FORWARDED_ALLOW_IPS', value: '*' }
+]
+
+// The settings of the Kotlin hint (hint 3), read by src/docker/entrypoint_azure
+// in hint 3. Remove them, `appCommandLine` and the config mount once
+// production runs hint 4 and going back is no longer needed.
+var kotlinHintSettings = [
+  { name: 'AVENIR_NM_DB_PASSWORD', value: dbPassword }
+  { name: 'APPLICATION_URL', value: applicationUrl }
+  { name: 'HINTR_URL', value: hintrUrl }
+  { name: 'DB_URL', value: 'jdbc:postgresql://${postgresServerName}.postgres.database.azure.com/${databaseName}' }
+  { name: 'AVENIR_NM_ISSUE_REPORT_URL', value: issueReportUrl }
+  { name: 'AVENIR_NM_OAUTH2_CLIENT_ID', value: authClientId }
+  { name: 'AVENIR_NM_OAUTH2_CLIENT_SECRET', value: authClientSecret }
+  { name: 'ADR_URL', value: adrUrl }
+  { name: 'OAUTH2_CLIENT_AUDIENCE', value: authClientAudience }
+  { name: 'OAUTH2_CLIENT_ADR_SERVER_URL', value: authClientAdrServerUrl }
+  { name: 'OAUTH2_CLIENT_URL', value: authClientUrl }
+]
+
 resource hintWebApp 'Microsoft.Web/sites@2024-04-01' = {
   name: hintWebAppName
   location: location
@@ -358,61 +411,16 @@ resource hintWebApp 'Microsoft.Web/sites@2024-04-01' = {
     virtualNetworkSubnetId: hintSubnet.id
     httpsOnly: true
     siteConfig: {
-      appSettings: [
-        {
-          name: 'AVENIR_NM_DB_PASSWORD'
-          value: dbPassword
-        }
-        {
-          name: 'APPLICATION_URL'
-          value: applicationUrl
-        }
-        {
-          name: 'HINTR_URL'
-          value: 'http://${hintr.properties.configuration.ingress.fqdn}'
-        }
-        {
-          name: 'DB_URL'
-          value: 'jdbc:postgresql://${postgresServerName}.postgres.database.azure.com/${databaseName}'
-        }
-        {
-          name: 'DOCKER_REGISTRY_SERVER_URL'
-          value: 'https://ghcr.io'
-        }
-        {
-          name: 'WEBSITES_PORT'
-          value: '8080'
-        }
-        {
-          name: 'AVENIR_NM_ISSUE_REPORT_URL'
-          value: issueReportUrl
-        }
-        {
-          name: 'AVENIR_NM_OAUTH2_CLIENT_ID'
-          value: authClientId
-        }
-        {
-          name: 'AVENIR_NM_OAUTH2_CLIENT_SECRET'
-          value: authClientSecret
-        }
-        {
-          name: 'ADR_URL'
-          value: adrUrl
-        }
-        {
-          name: 'OAUTH2_CLIENT_AUDIENCE'
-          value: authClientAudience
-        }
-        {
-          name: 'OAUTH2_CLIENT_ADR_SERVER_URL'
-          value: authClientAdrServerUrl
-        }
-        {
-          name: 'OAUTH2_CLIENT_URL'
-          value: authClientUrl
-        }
-      ]
+      appSettings: concat(
+        [
+          { name: 'DOCKER_REGISTRY_SERVER_URL', value: 'https://ghcr.io' }
+          { name: 'WEBSITES_PORT', value: '8080' }
+        ],
+        pythonHintSettings,
+        kotlinHintSettings
+      )
       linuxFxVersion: 'DOCKER|${imageRef(images.hint)}'
+      // The Kotlin hint needs it. The Python hint ignores it
       appCommandLine: '--azure'
       azureStorageAccounts: {
         uploadsMount: {
@@ -429,6 +437,7 @@ resource hintWebApp 'Microsoft.Web/sites@2024-04-01' = {
           mountPath: '/results'
           shareName: 'results-share'
         }
+        // The Kotlin hint writes its config.properties here. The Python hint reads no file
         configMount: {
           type: 'AzureFiles'
           accountName: storageAccountName

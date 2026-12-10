@@ -26,7 +26,8 @@
             "dbPassword": "AVENIR_NM_DB_PASSWORD",
             "issueReportUrl": "AVENIR_NM_ISSUE_REPORT_URL",
             "authClientId": "AVENIR_NM_OAUTH2_CLIENT_ID",
-            "authClientSecret": "AVENIR_NM_OAUTH2_CLIENT_SECRET"
+            "authClientSecret": "AVENIR_NM_OAUTH2_CLIENT_SECRET",
+            "sessionEncryptionKeys": "AVENIR_NM_SESSION_ENCRYPTION_KEYS"
         }
     },
     "staging": {
@@ -44,9 +45,9 @@
         "hintrCpu": "0.75",
         "hintrMemory": "1.5Gi",
         "images": {
-            "hint": "main",
+            "hint": "hint-py",
             "hintr": "main",
-            "hintDb": "main"
+            "hintDb": "web-session"
         },
         "adrUrl": "https://dev.adr.fjelltopp.org/",
         "authClientAudience": "https://dev.adr.fjelltopp.org",
@@ -56,7 +57,8 @@
             "dbPassword": "AVENIR_NM_DB_PASSWORD",
             "issueReportUrl": "AVENIR_NM_ISSUE_REPORT_URL",
             "authClientId": "AVENIR_NM_OAUTH2_CLIENT_ID_STAGING",
-            "authClientSecret": "AVENIR_NM_OAUTH2_CLIENT_SECRET_STAGING"
+            "authClientSecret": "AVENIR_NM_OAUTH2_CLIENT_SECRET_STAGING",
+            "sessionEncryptionKeys": "AVENIR_NM_SESSION_ENCRYPTION_KEYS_STAGING"
         }
     }
 }

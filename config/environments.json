@@ -45,9 +45,9 @@
         "hintrCpu": "0.75",
         "hintrMemory": "1.5Gi",
         "images": {
-            "hint": "main",
+            "hint": "hint-py",
             "hintr": "main",
-            "hintDb": "main"
+            "hintDb": "web-session"
         },
         "adrUrl": "https://dev.adr.fjelltopp.org/",
         "authClientAudience": "https://dev.adr.fjelltopp.org",

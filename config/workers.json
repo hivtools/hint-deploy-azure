@@ -63,7 +63,7 @@
                     "memory": "32Gi"
                 },
                 "workload_profile": "medium",
-                "timeout": 1200
+                "timeout": 2400 
             }
         },
         "dedicated-large": {

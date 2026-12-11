@@ -108,6 +108,31 @@ module migrateDbModule 'app/migrate_db.bicep' = {
 }
 
 // ------------------
+// OPENTELEMETRY
+// ------------------
+
+@description('OTLP/HTTP endpoint that hint and hintr send their telemetry to, e.g. https://otlp-gateway-prod-<region>.grafana.net/otlp. Empty turns OpenTelemetry off for both')
+param otelEndpoint string = ''
+
+@secure()
+@description('Headers for the OTLP endpoint, comma separated key=value, e.g. Authorization=Basic <base64>. Written plainly, with spaces')
+param otelHeaders string = ''
+
+@description('Name of this environment, e.g. staging, for the telemetry')
+param deployEnvironment string
+
+var otelEnabled = !empty(otelEndpoint)
+
+// A collector without auth needs no headers. Container Apps refuses a secret
+// with an empty value, so hintr only gets the secret when there are headers
+var otelHintrHeaders = otelEnabled && !empty(otelHeaders)
+
+// hint's exporter (Python) reads OTEL_EXPORTER_OTLP_HEADERS as the spec says:
+// percent-encoded, so a space must be %20. hintr's (the C++ SDK under
+// otelsdk) sends the values as they are, so it gets them plain
+var otelHeadersHint = replace(otelHeaders, ' ', '%20')
+
+// ------------------
 // HINTR
 // ------------------
 
@@ -138,6 +163,9 @@ resource hintr 'Microsoft.App/containerApps@2024-03-01' = {
         targetPort: 8888
         allowInsecure: true
       }
+      secrets: otelHintrHeaders ? [
+        { name: 'otel-headers', value: otelHeaders }
+      ] : []
     }
     template: {
       containers: [
@@ -161,7 +189,7 @@ resource hintr 'Microsoft.App/containerApps@2024-03-01' = {
             // slighty less than this
             '210'
           ]
-          env: [
+          env: concat([
             {
               name: 'REDIS_URL'
               value: redisInfo.connectionString
@@ -170,7 +198,16 @@ resource hintr 'Microsoft.App/containerApps@2024-03-01' = {
               name: 'HINTR_WORKER_CONFIG'
               value: workerConfigString
             }
-          ]
+          ], otelEnabled ? [
+            // Traces only: a span for each API request. The image sets
+            // OTEL_SERVICE_NAME=hintr. The workers are not traced yet
+            { name: 'OTEL_TRACES_EXPORTER', value: 'otlp' }
+            { name: 'OTEL_EXPORTER_OTLP_ENDPOINT', value: otelEndpoint }
+            { name: 'OTEL_EXPORTER_OTLP_PROTOCOL', value: 'http/protobuf' }
+            { name: 'OTEL_RESOURCE_ATTRIBUTES', value: 'deployment.environment=${deployEnvironment}' }
+          ] : [], otelHintrHeaders ? [
+            { name: 'OTEL_EXPORTER_OTLP_HEADERS', secretRef: 'otel-headers' }
+          ] : [])
           resources: {
             cpu: json(hintrCpu)
             memory: hintrMemory
@@ -384,6 +421,16 @@ var pythonHintSettings = [
   { name: 'FORWARDED_ALLOW_IPS', value: '*' }
 ]
 
+// OpenTelemetry for the Python hint, logs and traces. Its entrypoint runs the API under
+// opentelemetry-instrument only when OTEL_EXPORTER_OTLP_ENDPOINT is set, so
+// with no endpoint none of these are set and OpenTelemetry is off
+var otelSettings = !otelEnabled ? [] : [
+  { name: 'OTEL_EXPORTER_OTLP_ENDPOINT', value: otelEndpoint }
+  { name: 'OTEL_EXPORTER_OTLP_PROTOCOL', value: 'http/protobuf' }
+  { name: 'OTEL_EXPORTER_OTLP_HEADERS', value: otelHeadersHint }
+  { name: 'OTEL_RESOURCE_ATTRIBUTES', value: 'deployment.environment=${deployEnvironment}' }
+]
+
 // The settings of the Kotlin hint (hint 3), read by src/docker/entrypoint_azure
 // in hint 3. Remove them, `appCommandLine` and the config mount once
 // production runs hint 4 and going back is no longer needed.
@@ -417,6 +464,7 @@ resource hintWebApp 'Microsoft.Web/sites@2024-04-01' = {
           { name: 'WEBSITES_PORT', value: '8080' }
         ],
         pythonHintSettings,
+        otelSettings,
         kotlinHintSettings
       )
       linuxFxVersion: 'DOCKER|${imageRef(images.hint)}'

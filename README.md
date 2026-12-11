@@ -26,7 +26,7 @@ Each environment sets its region, its storage account names, its compute sizes, 
   * `hintDb`: `ghcr.io/hivtools/hint-db-migrate`, built from [hint-db](https://github.com/hivtools/hint-db)
 * `adrUrl`, `authClientAudience`, `authClientAdrServerUrl`: the ADR instance the web app talks to
 * `authClientUrl`: the OAuth2 (Auth0) domain used for login
-* `env`: secrets fetched from the Avenir auth server before a deploy. Each entry (`dbPassword`, `issueReportUrl`, `authClientId`, `authClientSecret`, `sessionEncryptionKeys`) names the key to fetch for that secret. The CLI sets each fetched key as an environment variable of the same name, and the bicepparam files read the name to use from this config
+* `env`: secrets fetched from the Avenir auth server before a deploy. Each entry (`dbPassword`, `issueReportUrl`, `authClientId`, `authClientSecret`, `sessionEncryptionKeys`, `otelEndpoint`, `otelHeaders`) names the key to fetch for that secret. The CLI sets each fetched key as an environment variable of the same name, and the bicepparam files read the name to use from this config
 
 Worker sizes and the countries routed to each queue are set in [config/workers.json](config/workers.json).
 
@@ -180,6 +180,27 @@ Keep it the same from one deploy to the next: a new key logs everyone out. To ch
 hint 4 in production mode won't start without its required settings. If it doesn't come up, `az webapp log tail` shows the list of the missing ones.
 
 Once production runs hint 4, remove `kotlinHintSettings`, `appCommandLine: '--azure'` and the `configMount` (`/etc/hint`) from the web app.
+
+## OpenTelemetry
+
+hint sends its logs and traces, and hintr its traces (a span for each API request), to an OTLP/HTTP endpoint, at present Grafana Cloud. Both read it from two secrets on the Avenir auth server:
+
+| Setting | Key (production and staging) | Value |
+|---|---|---|
+| `otelEndpoint` | `AVENIR_NM_OTEL_ENDPOINT` | e.g. `https://otlp-gateway-prod-<region>.grafana.net/otlp`, without `/v1/...` |
+| `otelHeaders` | `AVENIR_NM_OTEL_HEADERS` | e.g. `Authorization=Basic <base64 of instanceId:token>`, with a plain space |
+
+Both environments send to the same place.
+
+For Grafana Cloud the instance ID, endpoint and token are on the stack's OpenTelemetry page. The token needs to write logs and traces. Make the header value with:
+
+```
+echo "Authorization=Basic $(echo -n '<instanceId>:<token>' | base64 -w0)"
+```
+
+An empty endpoint turns OpenTelemetry off in both. An empty header value sends no headers (for a collector without auth). The telemetry is labelled `deployment.environment=<env>`, so environments can share a destination.
+
+Write the header value plainly: [bicep/containers.bicep](bicep/containers.bicep) gives hint (the Python exporter, which decodes it) a copy with the spaces written `%20`, and hintr (the C++ exporter under otelsdk, which does not) the value as it is.
 
 ## Debugging
 

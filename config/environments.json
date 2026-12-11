@@ -27,7 +27,9 @@
             "issueReportUrl": "AVENIR_NM_ISSUE_REPORT_URL",
             "authClientId": "AVENIR_NM_OAUTH2_CLIENT_ID",
             "authClientSecret": "AVENIR_NM_OAUTH2_CLIENT_SECRET",
-            "sessionEncryptionKeys": "AVENIR_NM_SESSION_ENCRYPTION_KEYS"
+            "sessionEncryptionKeys": "AVENIR_NM_SESSION_ENCRYPTION_KEYS",
+            "otelEndpoint": "AVENIR_NM_OTEL_ENDPOINT",
+            "otelHeaders": "AVENIR_NM_OTEL_HEADERS"
         }
     },
     "staging": {
@@ -58,7 +60,9 @@
             "issueReportUrl": "AVENIR_NM_ISSUE_REPORT_URL",
             "authClientId": "AVENIR_NM_OAUTH2_CLIENT_ID_STAGING",
             "authClientSecret": "AVENIR_NM_OAUTH2_CLIENT_SECRET_STAGING",
-            "sessionEncryptionKeys": "AVENIR_NM_SESSION_ENCRYPTION_KEYS_STAGING"
+            "sessionEncryptionKeys": "AVENIR_NM_SESSION_ENCRYPTION_KEYS_STAGING",
+            "otelEndpoint": "AVENIR_NM_OTEL_ENDPOINT",
+            "otelHeaders": "AVENIR_NM_OTEL_HEADERS"
         }
     }
 }

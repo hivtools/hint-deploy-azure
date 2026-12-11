@@ -9,6 +9,10 @@ param authClientId = readEnvironmentVariable(config.env.authClientId)
 param authClientSecret = readEnvironmentVariable(config.env.authClientSecret)
 param sessionEncryptionKeys = readEnvironmentVariable(config.env.sessionEncryptionKeys)
 
+param otelEndpoint = readEnvironmentVariable(config.env.otelEndpoint)
+param otelHeaders = readEnvironmentVariable(config.env.otelHeaders)
+param deployEnvironment = deploy_environment
+
 param prefix = config.prefix
 param vnetName = '${prefix}-hint-nw'
 param hintResourceGroup = config.resourceGroup

@@ -5,6 +5,8 @@ var config = loadJsonContent('../config/environments.json')[deploy_environment]
 
 param dbPassword = readEnvironmentVariable(config.env.dbPassword)
 param issueReportUrl = readEnvironmentVariable(config.env.issueReportUrl)
+param freshdeskUrl = readEnvironmentVariable(config.env.freshdeskUrl)
+param freshdeskApiKey = readEnvironmentVariable(config.env.freshdeskApiKey)
 param authClientId = readEnvironmentVariable(config.env.authClientId)
 param authClientSecret = readEnvironmentVariable(config.env.authClientSecret)
 param sessionEncryptionKeys = readEnvironmentVariable(config.env.sessionEncryptionKeys)

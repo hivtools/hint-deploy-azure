@@ -347,8 +347,16 @@ param hintAppServicePlanName string
 param vnetName string
 
 @secure()
-@description('URL for issue reports')
+@description('URL for issue reports, for the Kotlin app')
 param issueReportUrl string
+
+@secure()
+@description('Freshdesk URL for issue reports')
+param freshdeskUrl string
+
+@secure()
+@description('Freshdesk API key for issue reports')
+param freshdeskApiKey string
 
 @secure()
 @description('Auth0 client id')
@@ -412,7 +420,8 @@ var pythonHintSettings = [
   { name: 'HINT_AUTH0_CLIENT_SECRET', value: authClientSecret }
   { name: 'HINT_AUTH0_AUDIENCE', value: authClientAudience }
   { name: 'HINT_SESSION_ENCRYPTION_KEYS', value: sessionEncryptionKeys }
-  { name: 'HINT_ISSUE_REPORT_URL', value: issueReportUrl }
+  { name: 'HINT_FRESHDESK_URL', value: freshdeskUrl }
+  { name: 'HINT_FRESHDESK_API_KEY', value: freshdeskApiKey }
   // Who may download a model run's debug zip. Empty means nobody
   { name: 'HINT_GITHUB_AUTH_ORG', value: 'hivtools' }
   { name: 'HINT_GITHUB_AUTH_TEAM_SLUG', value: 'naomi-debug' }

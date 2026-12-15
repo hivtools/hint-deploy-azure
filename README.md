@@ -4,29 +4,29 @@ Deployment configuration for Naomi (hint) on Azure. Infrastructure is defined in
 
 ## Prerequisites
 
-- Python 3 (the CLI uses only the standard library)
-- [Azure CLI](https://learn.microsoft.com/en-us/cli/azure/install-azure-cli) (`az`), with bicep (`az bicep install`)
-- An Avenir access token. Set it as `AVENIR_ACCESS_TOKEN`, or the CLI will ask for it. The CLI uses it to fetch secrets, such as the DB password, from the Avenir auth server.
+* Python 3 (the CLI uses only the standard library)
+* [Azure CLI](https://learn.microsoft.com/en-us/cli/azure/install-azure-cli) (`az`), with bicep (`az bicep install`)
+* An Avenir access token. Set it as `AVENIR_ACCESS_TOKEN`, or the CLI will ask for it. The CLI uses it to fetch secrets, such as the DB password, from the Avenir auth server.
 
 ## Environments & Configuration
 
 Environments are defined in [config/environments.json](config/environments.json):
 
 | Environment  | Prefix | Resource group | URL                                 |
-| ------------ | ------ | -------------- | ----------------------------------- |
+|--------------|--------|----------------|-------------------------------------|
 | `production` | `nm`   | `nmHint-RG`    | https://naomi.unaids.org            |
 | `staging`    | `nms`  | `nmsHint-RG`   | https://nms-naomi.azurewebsites.net |
 
 Each environment sets its region, its storage account names, its compute sizes, the docker image tags to deploy and its ADR/auth settings:
 
-- `subscriptionId`: the Azure subscription the environment lives in
-- `images`: the docker image tag each component follows, usually `main` (see [Images](#images)):
-    - `hint`: `ghcr.io/hivtools/hint`
-    - `hintr`: `ghcr.io/hivtools/hintr` **and** `ghcr.io/hivtools/hintr-worker`, which must always match
-    - `hintDb`: `ghcr.io/hivtools/hint-db-migrate`, built from [hint-db](https://github.com/hivtools/hint-db)
-- `adrUrl`, `authClientAudience`, `authClientAdrServerUrl`: the ADR instance the web app talks to
-- `authClientUrl`: the OAuth2 (Auth0) domain used for login
-- `env`: secrets fetched from the Avenir auth server before a deploy. Each entry (`dbPassword`, `issueReportUrl`, `freshdeskUrl`, `freshdeskApiKey`, `authClientId`, `authClientSecret`, `sessionEncryptionKeys`, `otelEndpoint`, `otelHeaders`) names the key to fetch for that secret. The CLI sets each fetched key as an environment variable of the same name, and the bicepparam files read the name to use from this config
+* `subscriptionId`: the Azure subscription the environment lives in
+* `images`: the docker image tag each component follows, usually `main` (see [Images](#images)):
+  * `hint`: `ghcr.io/hivtools/hint`
+  * `hintr`: `ghcr.io/hivtools/hintr` **and** `ghcr.io/hivtools/hintr-worker`, which must always match
+  * `hintDb`: `ghcr.io/hivtools/hint-db-migrate`, built from [hint-db](https://github.com/hivtools/hint-db)
+* `adrUrl`, `authClientAudience`, `authClientAdrServerUrl`: the ADR instance the web app talks to
+* `authClientUrl`: the OAuth2 (Auth0) domain used for login
+* `env`: secrets fetched from the Avenir auth server before a deploy. Each entry (`dbPassword`, `issueReportUrl`, `freshdeskUrl`, `freshdeskApiKey`, `authClientId`, `authClientSecret`, `sessionEncryptionKeys`, `otelEndpoint`, `otelHeaders`) names the key to fetch for that secret. The CLI sets each fetched key as an environment variable of the same name, and the bicepparam files read the name to use from this config
 
 Worker sizes and the countries routed to each queue are set in [config/workers.json](config/workers.json).
 
@@ -57,17 +57,17 @@ Or pass the options directly:
 ./main.py --env staging deploy <target> [--debug]
 ```
 
-| Target            | What it deploys                                                                             |
-| ----------------- | ------------------------------------------------------------------------------------------- |
-| `all`             | resource groups, network, storage, app_environment, containers, backup (if the env has it)  |
-| `infrastructure`  | resource groups, network, storage, app_environment: the parts that rarely change            |
-| `resource_groups` | the resource groups (a subscription-scoped deployment)                                      |
-| `network`         | the vnet and subnets                                                                        |
-| `storage`         | Postgres, Redis, file shares, blob storage                                                  |
-| `app_environment` | the Container Apps environment and the App Service plan                                     |
-| `containers`      | the hint web app, hintr, the worker jobs, the active-jobs function app and the DB migration |
-| `backup`          | backup vaults (production only)                                                             |
-| `observability`   | log analytics (production only)                                                             |
+| Target            | What it deploys                                                                                  |
+|-------------------|--------------------------------------------------------------------------------------------------|
+| `all`             | resource groups, network, storage, app_environment, containers, backup (if the env has it)       |
+| `infrastructure`  | resource groups, network, storage, app_environment: the parts that rarely change                 |
+| `resource_groups` | the resource groups (a subscription-scoped deployment)                                            |
+| `network`         | the vnet and subnets                                                                             |
+| `storage`         | Postgres, Redis, file shares, blob storage                                                       |
+| `app_environment` | the Container Apps environment and the App Service plan                                           |
+| `containers`      | the hint web app, hintr, the worker jobs, the active-jobs function app and the DB migration      |
+| `backup`          | backup vaults (production only)                                                                  |
+| `observability`   | log analytics (production only)                                                                  |
 
 Every stack except resource groups is deployed as an Azure deployment stack with `denyDelete`, so resources can't be deleted by hand while the stack manages them. `--debug` passes `--verbose --debug` through to `az`.
 
@@ -75,8 +75,8 @@ Every stack except resource groups is deployed as an Azure deployment stack with
 
 The hint database schema is migrated by `ghcr.io/hivtools/hint-db-migrate` (flyway, built from [hint-db](https://github.com/hivtools/hint-db)), which runs as the manual Container Apps job `<prefix>-db-migrate-job`. You shouldn't need to start it yourself, the CLI runs it and waits for it:
 
-- `update-images` runs it whenever hint or hint-db-migrate changes, before hint is updated. If it fails, `update-images` stops there, so hint is never updated onto a schema that failed to migrate.
-- `deploy containers` runs it before the stack when hint or hint-db-migrate changes and the job already exists, otherwise after the stack, which matters for a new environment, where the stack has only just created the job.
+* `update-images` runs it whenever hint or hint-db-migrate changes, before hint is updated. If it fails, `update-images` stops there, so hint is never updated onto a schema that failed to migrate.
+* `deploy containers` runs it before the stack when hint or hint-db-migrate changes and the job already exists, otherwise after the stack, which matters for a new environment, where the stack has only just created the job.
 
 Flyway only applies migrations that haven't run yet, so running it when there's nothing new is harmless. If a migration fails the command fails and prints the job's logs.
 
@@ -185,10 +185,10 @@ Once production runs hint 4, remove `kotlinHintSettings` (and with it the `issue
 
 hint sends its logs and traces, and hintr its traces (a span for each API request), to an OTLP/HTTP endpoint, at present Grafana Cloud. Both read it from two secrets on the Avenir auth server:
 
-| Setting        | Key (production and staging) | Value                                                                         |
-| -------------- | ---------------------------- | ----------------------------------------------------------------------------- |
-| `otelEndpoint` | `AVENIR_NM_OTEL_ENDPOINT`    | e.g. `https://otlp-gateway-prod-<region>.grafana.net/otlp`, without `/v1/...` |
-| `otelHeaders`  | `AVENIR_NM_OTEL_HEADERS`     | e.g. `Authorization=Basic <base64 of instanceId:token>`, with a plain space   |
+| Setting | Key (production and staging) | Value |
+|---|---|---|
+| `otelEndpoint` | `AVENIR_NM_OTEL_ENDPOINT` | e.g. `https://otlp-gateway-prod-<region>.grafana.net/otlp`, without `/v1/...` |
+| `otelHeaders` | `AVENIR_NM_OTEL_HEADERS` | e.g. `Authorization=Basic <base64 of instanceId:token>`, with a plain space |
 
 Both environments send to the same place.
 

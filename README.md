@@ -75,8 +75,8 @@ Every stack except resource groups is deployed as an Azure deployment stack with
 
 The hint database schema is migrated by `ghcr.io/hivtools/hint-db-migrate` (flyway, built from [hint-db](https://github.com/hivtools/hint-db)), which runs as the manual Container Apps job `<prefix>-db-migrate-job`. You shouldn't need to start it yourself, the CLI runs it and waits for it:
 
-- `update-images` runs it whenever hint or hint-db-migrate changes, before hint is updated. If it fails, `update-images` stops there, so hint is never updated onto a schema that failed to migrate.
-- `deploy containers` runs it before the stack when hint or hint-db-migrate changes and the job already exists, otherwise after the stack, which matters for a new environment, where the stack has only just created the job.
+* `update-images` runs it whenever hint or hint-db-migrate changes, before hint is updated. If it fails, `update-images` stops there, so hint is never updated onto a schema that failed to migrate.
+* `deploy containers` runs it before the stack when hint or hint-db-migrate changes and the job already exists, otherwise after the stack, which matters for a new environment, where the stack has only just created the job.
 
 Flyway only applies migrations that haven't run yet, so running it when there's nothing new is harmless. If a migration fails the command fails and prints the job's logs.
 

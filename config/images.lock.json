@@ -3,9 +3,9 @@
         "hint": {
             "image": "ghcr.io/hivtools/hint",
             "tag": "hint-py",
-            "digest": "sha256:a09bb12f2f9788ccdfc7aadd9ce331f9c2a941c60674af7c0595f913c36f00b2",
-            "revision": "6202faeb7a37823a7ebf9f6f583f92ca3cdc6bb4",
-            "resolvedAt": "2026-12-11T14:51:01Z"
+            "digest": "sha256:f6631d065591bba689c5d4c0baa01f8acff5f23918da1b6649be7ef6f890d4fb",
+            "revision": "4748dd10f340ae22db786f09ca405db001aea8c9",
+            "resolvedAt": "2026-12-16T14:19:20Z"
         },
         "hintr": {
             "image": "ghcr.io/hivtools/hintr",

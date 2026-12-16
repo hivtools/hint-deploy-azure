@@ -25,6 +25,8 @@
         "env": {
             "dbPassword": "AVENIR_NM_DB_PASSWORD",
             "issueReportUrl": "AVENIR_NM_ISSUE_REPORT_URL",
+            "freshdeskUrl": "AVENIR_NM_FRESHDESK_URL",
+            "freshdeskApiKey": "AVENIR_NM_FRESHDESK_API_KEY",
             "authClientId": "AVENIR_NM_OAUTH2_CLIENT_ID",
             "authClientSecret": "AVENIR_NM_OAUTH2_CLIENT_SECRET",
             "sessionEncryptionKeys": "AVENIR_NM_SESSION_ENCRYPTION_KEYS",
@@ -58,6 +60,8 @@
         "env": {
             "dbPassword": "AVENIR_NM_DB_PASSWORD",
             "issueReportUrl": "AVENIR_NM_ISSUE_REPORT_URL",
+            "freshdeskUrl": "AVENIR_NM_FRESHDESK_URL",
+            "freshdeskApiKey": "AVENIR_NM_FRESHDESK_API_KEY",
             "authClientId": "AVENIR_NM_OAUTH2_CLIENT_ID_STAGING",
             "authClientSecret": "AVENIR_NM_OAUTH2_CLIENT_SECRET_STAGING",
             "sessionEncryptionKeys": "AVENIR_NM_SESSION_ENCRYPTION_KEYS_STAGING",

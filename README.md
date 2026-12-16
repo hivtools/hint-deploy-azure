@@ -26,7 +26,7 @@ Each environment sets its region, its storage account names, its compute sizes, 
   * `hintDb`: `ghcr.io/hivtools/hint-db-migrate`, built from [hint-db](https://github.com/hivtools/hint-db)
 * `adrUrl`, `authClientAudience`, `authClientAdrServerUrl`: the ADR instance the web app talks to
 * `authClientUrl`: the OAuth2 (Auth0) domain used for login
-* `env`: secrets fetched from the Avenir auth server before a deploy. Each entry (`dbPassword`, `issueReportUrl`, `authClientId`, `authClientSecret`, `sessionEncryptionKeys`, `otelEndpoint`, `otelHeaders`) names the key to fetch for that secret. The CLI sets each fetched key as an environment variable of the same name, and the bicepparam files read the name to use from this config
+* `env`: secrets fetched from the Avenir auth server before a deploy. Each entry (`dbPassword`, `issueReportUrl`, `freshdeskUrl`, `freshdeskApiKey`, `authClientId`, `authClientSecret`, `sessionEncryptionKeys`, `otelEndpoint`, `otelHeaders`) names the key to fetch for that secret. The CLI sets each fetched key as an environment variable of the same name, and the bicepparam files read the name to use from this config
 
 Worker sizes and the countries routed to each queue are set in [config/workers.json](config/workers.json).
 
@@ -179,7 +179,7 @@ Keep it the same from one deploy to the next: a new key logs everyone out. To ch
 
 hint 4 in production mode won't start without its required settings. If it doesn't come up, `az webapp log tail` shows the list of the missing ones.
 
-Once production runs hint 4, remove `kotlinHintSettings`, `appCommandLine: '--azure'` and the `configMount` (`/etc/hint`) from the web app.
+Once production runs hint 4, remove `kotlinHintSettings` (and with it the `issueReportUrl` secret, which only hint 3 uses), `appCommandLine: '--azure'` and the `configMount` (`/etc/hint`) from the web app.
 
 ## OpenTelemetry
 
